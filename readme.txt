@@ -1,0 +1,70 @@
+=== Melgab Project ToDo Board ===
+Contributors: melgabmedia
+Tags: todo, project management, task board, productivity, checklist
+Requires at least: 6.2
+Tested up to: 6.9
+Requires PHP: 7.4
+Stable tag: 1.0.1
+License: GPL-2.0-or-later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+A lightweight project and task management board inside WordPress admin for organising projects, tracking tasks and managing work in one place.
+
+== Description ==
+
+Melgab Project ToDo Board is a lightweight project management and task tracking board built directly into the WordPress admin dashboard.
+
+It allows you to organise projects, manage tasks, track progress and capture notes without needing an external project management tool.
+
+This plugin originally started as a simple replacement for a physical notebook, giving the developer a practical way to capture ideas, tasks and project notes without leaving the WordPress admin area.
+
+Melgab Project ToDo Board is ideal for developers, agencies, site owners and anyone who wants a simple project and task board inside WordPress.
+
+Features include:
+
+* Create and manage project boards
+* Add and track tasks within each project
+* Task types, priorities and statuses
+* Task updates and progress notes
+* Task dependencies between tasks
+* Drag and drop task ordering
+* CSV export for projects, tasks and updates
+* Starter example project created on first install
+
+Everything runs inside the WordPress admin interface and stores data in its own plugin tables.
+
+== Installation ==
+
+1. Upload the plugin folder to the `/wp-content/plugins/` directory, or install the plugin through the WordPress plugins screen.
+2. Activate the plugin through the WordPress admin.
+3. Open **My ToDo List** from the admin menu.
+
+== Frequently Asked Questions ==
+
+= Does uninstall delete my data? =
+
+No. Removing the plugin does not delete projects or tasks.
+
+= Can I use this on a live site? =
+
+Yes. The plugin is intended to run inside WordPress admin and store project and task data in its own custom tables.
+
+= Does this work for teams? =
+
+The plugin is designed primarily for individual site administrators managing projects inside WordPress, but it can be used by any admin users with access to the dashboard.
+
+== Screenshots ==
+
+1. Projects board overview
+2. Assign task types
+3. Add new projects and manage multiple tasks within each one
+
+== Changelog ==
+
+= 1.0.0 =
+* Initial public release
+
+== Upgrade Notice ==
+
+= 1.0.0 =
+Initial release.
