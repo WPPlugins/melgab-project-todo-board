@@ -3,7 +3,7 @@
  * Project Melgab Project ToDo Board - Menu
  *
  * @package melgabProjectTodoBoard
- * @version 1.0.10
+ * @version 1.0.16
  */
 
 if (!defined('ABSPATH')) {
@@ -20,6 +20,7 @@ if (!class_exists('MM_Todo_Admin_Menu')) {
             add_action('admin_enqueue_scripts', [__CLASS__, 'enqueue_assets']);
             add_action('admin_init', [__CLASS__, 'handle_export_request']);
             add_action('wp_ajax_mm_todo_sort_tasks', [__CLASS__, 'handle_sort_tasks']);
+            add_action('wp_ajax_mm_todo_sort_projects', [__CLASS__, 'handle_sort_projects']);
             add_filter('parent_file', [__CLASS__, 'highlight_menu_parent']);
             add_filter('submenu_file', [__CLASS__, 'highlight_submenu']);
         }
@@ -145,6 +146,7 @@ if (!class_exists('MM_Todo_Admin_Menu')) {
                         p.status,
                         p.date_started,
                         p.date_closed,
+                        p.sort_order,
                         COUNT(t.id) AS total_tasks,
                         SUM(CASE WHEN t.status NOT IN ('done', 'closed', 'cancelled', 'archived') THEN 1 ELSE 0 END) AS open_tasks
                     FROM %i p
@@ -152,13 +154,7 @@ if (!class_exists('MM_Todo_Admin_Menu')) {
                         ON t.project_id = p.id
                     GROUP BY p.id
                     ORDER BY
-                        CASE p.status
-                            WHEN 'active' THEN 1
-                            WHEN 'on_hold' THEN 2
-                            WHEN 'closed' THEN 3
-                            WHEN 'archived' THEN 4
-                            ELSE 5
-                        END,
+                        p.sort_order ASC,
                         p.title ASC",
                     $projects_table,
                     $tasks_table
@@ -167,47 +163,33 @@ if (!class_exists('MM_Todo_Admin_Menu')) {
 
             $dashboard_url = admin_url('admin.php?page=mm-todo-dashboard');
             $projects_url  = admin_url('admin.php?page=mm-todo-projects');
-            $export_links  = [
-                'projects' => wp_nonce_url(
-                    add_query_arg(
-                        [
-                            'page'           => 'mm-todo-dashboard',
-                            'mm_todo_export' => 'projects',
-                        ],
-                        admin_url('admin.php')
-                    ),
-                    'mm_todo_export_projects'
-                ),
-                'tasks' => wp_nonce_url(
-                    add_query_arg(
-                        [
-                            'page'           => 'mm-todo-dashboard',
-                            'mm_todo_export' => 'tasks',
-                        ],
-                        admin_url('admin.php')
-                    ),
-                    'mm_todo_export_tasks'
-                ),
-                'task_updates' => wp_nonce_url(
-                    add_query_arg(
-                        [
-                            'page'           => 'mm-todo-dashboard',
-                            'mm_todo_export' => 'task_updates',
-                        ],
-                        admin_url('admin.php')
-                    ),
-                    'mm_todo_export_task_updates'
-                ),
-            ];
+
+            $mm_todo_active_projects   = [];
+            $mm_todo_archived_projects = [];
+
+            foreach ($projects as $project) {
+                if (isset($project->status) && $project->status === 'archived') {
+                    $mm_todo_archived_projects[] = $project;
+                } else {
+                    $mm_todo_active_projects[] = $project;
+                }
+            }
 
             ?>
             <div class="wrap mm-todo-dashboard-wrap">
                 <h1>Melgab Project ToDo Board</h1>
                 <p class="mm-todo-intro">A cleaner home for projects, progress and quick capture.</p>
 
-                <?php if (MM_Todo_Helpers::request_key('mm_todo_msg', 'get') === 'project_added') : ?>
+                <?php
+                $mm_todo_msg = MM_Todo_Helpers::request_key('mm_todo_msg', 'get');
+                if ($mm_todo_msg === 'project_added') :
+                    ?>
                     <div class="notice notice-success is-dismissible">
                         <p>Project added.</p>
+                    </div>
+                <?php elseif ($mm_todo_msg === 'project_restored') : ?>
+                    <div class="notice notice-success is-dismissible">
+                        <p>Project restored.</p>
                     </div>
                 <?php endif; ?>
 
@@ -271,35 +253,51 @@ if (!class_exists('MM_Todo_Admin_Menu')) {
                             </form>
                         </div>
 
-                        <div class="mm-todo-card mm-todo-card--soft-blue">
-                            <div class="mm-todo-card-head">
-                                <h2>Export</h2>
-                                <span class="mm-todo-kicker mm-todo-kicker--blue">CSV</span>
-                            </div>
+                        <?php if (!empty($mm_todo_archived_projects)) : ?>
+                            <div class="mm-todo-card">
+                                <div class="mm-todo-card-head">
+                                    <h2>Archived Projects</h2>
+                                    <span class="mm-todo-kicker">Hidden from board</span>
+                                </div>
 
-                            <p class="mm-todo-export-intro">Download a clean backup of your data before bigger changes or just keep a portable copy to hand.</p>
+                                <div class="mm-todo-export-list">
+                                    <?php foreach ($mm_todo_archived_projects as $project) : ?>
+                                        <div style="padding:12px 0;border-top:1px solid #eef2f7;">
+                                            <div class="mm-todo-project-title"><?php echo esc_html(!empty($project->title) ? $project->title : 'Untitled project'); ?></div>
+                                            <?php if (!empty($project->description)) : ?>
+                                                <div class="mm-todo-project-desc" style="margin:4px 0 10px;"><?php echo esc_html(wp_trim_words($project->description, 20, '…')); ?></div>
+                                            <?php endif; ?>
 
-                            <div class="mm-todo-export-list">
-                                <a class="button" href="<?php echo esc_url($export_links['projects']); ?>">Export Projects</a>
-                                <a class="button" href="<?php echo esc_url($export_links['tasks']); ?>">Export Tasks</a>
-                                <a class="button" href="<?php echo esc_url($export_links['task_updates']); ?>">Export Task Updates</a>
+                                            <form method="post" action="<?php echo esc_url($dashboard_url); ?>">
+                                                <?php wp_nonce_field('mm_todo_restore_project_action', 'mm_todo_restore_project_nonce'); ?>
+                                                <input type="hidden" name="mm_todo_action" value="restore_project">
+                                                <input type="hidden" name="project_id" value="<?php echo (int) $project->id; ?>">
+                                                <button type="submit" class="button">Restore</button>
+                                            </form>
+                                        </div>
+                                    <?php endforeach; ?>
+                                </div>
                             </div>
-                        </div>
+                        <?php endif; ?>
                     </div>
 
                     <div class="mm-todo-card">
                         <div class="mm-todo-card-head">
-                            <h2>Project overview</h2>
+                            <div>
+                                <h2>Project overview</h2>
+                                <p style="margin:6px 0 0;color:#6b7280;">Drag rows to reorder how projects appear across the plugin.</p>
+                            </div>
                             <a class="button" href="<?php echo esc_url($projects_url); ?>">Go to Projects Board</a>
                         </div>
 
-                        <?php if (empty($projects)) : ?>
-                            <p>No projects found yet.</p>
+                        <?php if (empty($mm_todo_active_projects)) : ?>
+                            <p>No active or on-hold projects found yet.</p>
                         <?php else : ?>
                             <div class="mm-todo-table-wrap">
                                 <table class="widefat striped mm-todo-project-table">
                                     <thead>
                                         <tr>
+                                            <th style="width:42px;"></th>
                                             <th>Project</th>
                                             <th>Status</th>
                                             <th>Total tasks</th>
@@ -307,8 +305,8 @@ if (!class_exists('MM_Todo_Admin_Menu')) {
                                             <th>Board</th>
                                         </tr>
                                     </thead>
-                                    <tbody>
-                                        <?php foreach ($projects as $project) : ?>
+                                    <tbody id="mm-todo-sortable-projects">
+                                        <?php foreach ($mm_todo_active_projects as $project) : ?>
                                             <?php
                                             $board_link = add_query_arg(
                                                 [
@@ -318,9 +316,10 @@ if (!class_exists('MM_Todo_Admin_Menu')) {
                                                 admin_url('admin.php')
                                             );
                                             ?>
-                                            <tr>
+                                            <tr data-project-id="<?php echo (int) $project->id; ?>">
+                                                <td class="mm-todo-project-drag-handle" title="Drag to reorder" aria-label="Drag to reorder" style="cursor:move;text-align:center;color:#9ca3af;font-size:18px;">⋮⋮</td>
                                                 <td>
-                                                    <div class="mm-todo-project-title"><?php echo esc_html($project->title); ?></div>
+                                                    <div class="mm-todo-project-title"><?php echo esc_html(!empty($project->title) ? $project->title : 'Untitled project'); ?></div>
                                                     <?php if (!empty($project->description)) : ?>
                                                         <div class="mm-todo-project-desc"><?php echo esc_html(wp_trim_words($project->description, 18, '…')); ?></div>
                                                     <?php endif; ?>
@@ -339,6 +338,44 @@ if (!class_exists('MM_Todo_Admin_Menu')) {
                                     </tbody>
                                 </table>
                             </div>
+
+                            <script>
+                            jQuery(function($) {
+                                var $tbody = $('#mm-todo-sortable-projects');
+
+                                if (!$tbody.length || typeof $tbody.sortable !== 'function') {
+                                    return;
+                                }
+
+                                $tbody.sortable({
+                                    items: '> tr',
+                                    axis: 'y',
+                                    handle: '.mm-todo-project-drag-handle',
+                                    helper: function(event, ui) {
+                                        ui.children().each(function() {
+                                            $(this).width($(this).width());
+                                        });
+                                        return ui;
+                                    },
+                                    update: function() {
+                                        var order = [];
+
+                                        $tbody.find('tr').each(function(index) {
+                                            order.push({
+                                                id: parseInt($(this).data('project-id'), 10) || 0,
+                                                sort: index + 1
+                                            });
+                                        });
+
+                                        $.post(ajaxurl, {
+                                            action: 'mm_todo_sort_projects',
+                                            nonce: '<?php echo esc_js(wp_create_nonce('mm_todo_sort_projects')); ?>',
+                                            order: order
+                                        });
+                                    }
+                                });
+                            });
+                            </script>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -356,101 +393,133 @@ if (!class_exists('MM_Todo_Admin_Menu')) {
 
             $todo_action = MM_Todo_Helpers::request_key('mm_todo_action', 'post');
 
-            if ($todo_action !== 'add_project') {
-                return;
-            }
+            if ($todo_action === 'add_project') {
+                if (!isset($_POST['mm_todo_add_project_nonce']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['mm_todo_add_project_nonce'])), 'mm_todo_add_project_action')) {
+                    wp_die(esc_html__('Security check failed.', 'melgab-project-todo-board'));
+                }
 
-            if (!isset($_POST['mm_todo_add_project_nonce']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['mm_todo_add_project_nonce'])), 'mm_todo_add_project_action')) {
-                wp_die(esc_html__('Security check failed.', 'melgab-project-todo-board'));
-            }
+                if (!current_user_can(MM_Todo_Capabilities::capability())) {
+                    wp_die(esc_html__('You do not have permission to perform this action.', 'melgab-project-todo-board'));
+                }
 
-            if (!current_user_can(MM_Todo_Capabilities::capability())) {
-                wp_die(esc_html__('You do not have permission to perform this action.', 'melgab-project-todo-board'));
-            }
+                global $wpdb;
 
-            global $wpdb;
+                $projects_table = $wpdb->prefix . 'mm_todo_projects';
+                $now            = current_time('mysql');
+                $current_user   = get_current_user_id();
 
-            $projects_table = $wpdb->prefix . 'mm_todo_projects';
-            $now            = current_time('mysql');
-            $current_user   = get_current_user_id();
+                $title       = MM_Todo_Helpers::request_text('project_title', 'post');
+                $code        = strtoupper(wp_generate_password(6, false, false));
+                $base_code   = preg_replace('/[^A-Z0-9]/', '', $code);
+                $suffix_code = 2;
 
-            $title       = MM_Todo_Helpers::request_text('project_title', 'post');
-            $code        = strtoupper(wp_generate_password(6, false, false));
-            $base_code   = preg_replace('/[^A-Z0-9]/', '', $code);
-            $suffix_code = 2;
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+                while ((int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i WHERE project_code = %s', $projects_table, $code)) > 0) {
+                    $code = substr($base_code, 0, 4) . $suffix_code;
+                    $suffix_code++;
+                }
 
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-            while ((int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i WHERE project_code = %s', $projects_table, $code)) > 0) {
-                $code = substr($base_code, 0, 4) . $suffix_code;
-                $suffix_code++;
-            }
+                $status      = MM_Todo_Helpers::request_key('project_status', 'post', 'active');
+                $description = MM_Todo_Helpers::request_textarea('project_description', 'post');
 
-            $status      = MM_Todo_Helpers::request_key('project_status', 'post', 'active');
-            $description = MM_Todo_Helpers::request_textarea('project_description', 'post');
+                $allowed_statuses = ['active', 'on_hold', 'closed', 'archived'];
 
-            $allowed_statuses = ['active', 'on_hold', 'closed', 'archived'];
+                if ($title === '') {
+                    wp_die(esc_html__('Project title is required.', 'melgab-project-todo-board'));
+                }
 
-            if ($title === '') {
-                wp_die(esc_html__('Project title is required.', 'melgab-project-todo-board'));
-            }
+                if (!in_array($status, $allowed_statuses, true)) {
+                    $status = 'active';
+                }
 
-            if (!in_array($status, $allowed_statuses, true)) {
-                $status = 'active';
-            }
+                $slug      = sanitize_title($title);
+                $base_slug = $slug;
+                $suffix    = 2;
 
-            $slug      = sanitize_title($title);
-            $base_slug = $slug;
-            $suffix    = 2;
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+                while ((int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i WHERE slug = %s', $projects_table, $slug)) > 0) {
+                    $slug = $base_slug . '-' . $suffix;
+                    $suffix++;
+                }
 
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-            while ((int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM %i WHERE slug = %s', $projects_table, $slug)) > 0) {
-                $slug = $base_slug . '-' . $suffix;
-                $suffix++;
-            }
-
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
-            $wpdb->insert(
-                $projects_table,
-                [
-                    'title'                 => $title,
-                    'slug'                  => $slug,
-                    'description'           => $description,
-                    'project_code'          => $code,
-                    'status'                => $status,
-                    'date_started'          => ($status === 'active') ? current_time('Y-m-d') : null,
-                    'date_closed'           => in_array($status, ['closed', 'archived'], true) ? current_time('Y-m-d') : null,
-                    'owner_wp_user_id'      => $current_user,
-                    'created_by_wp_user_id' => $current_user,
-                    'created_at'            => $now,
-                    'updated_at'            => $now,
-                    'sort_order'            => 0,
-                ],
-                [
-                    '%s',
-                    '%s',
-                    '%s',
-                    '%s',
-                    '%s',
-                    '%s',
-                    '%s',
-                    '%d',
-                    '%d',
-                    '%s',
-                    '%s',
-                    '%d',
-                ]
-            );
-
-            wp_safe_redirect(
-                add_query_arg(
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
+                $wpdb->insert(
+                    $projects_table,
                     [
-                        'page'        => 'mm-todo-dashboard',
-                        'mm_todo_msg' => 'project_added',
+                        'title'                 => $title,
+                        'slug'                  => $slug,
+                        'description'           => $description,
+                        'project_code'          => $code,
+                        'status'                => $status,
+                        'date_started'          => ($status === 'active') ? current_time('Y-m-d') : null,
+                        'date_closed'           => in_array($status, ['closed', 'archived'], true) ? current_time('Y-m-d') : null,
+                        'owner_wp_user_id'      => $current_user,
+                        'created_by_wp_user_id' => $current_user,
+                        'created_at'            => $now,
+                        'updated_at'            => $now,
+                        'sort_order'            => 0,
                     ],
-                    admin_url('admin.php')
-                )
-            );
-            exit;
+                    [
+                        '%s',
+                        '%s',
+                        '%s',
+                        '%s',
+                        '%s',
+                        '%s',
+                        '%s',
+                        '%d',
+                        '%d',
+                        '%s',
+                        '%s',
+                        '%d',
+                    ]
+                );
+
+                wp_safe_redirect(
+                    add_query_arg(
+                        [
+                            'page'        => 'mm-todo-dashboard',
+                            'mm_todo_msg' => 'project_added',
+                        ],
+                        admin_url('admin.php')
+                    )
+                );
+                exit;
+            }
+
+            if ($todo_action === 'restore_project') {
+                if (!isset($_POST['mm_todo_restore_project_nonce']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['mm_todo_restore_project_nonce'])), 'mm_todo_restore_project_action')) {
+                    wp_die(esc_html__('Security check failed.', 'melgab-project-todo-board'));
+                }
+
+                if (!current_user_can(MM_Todo_Capabilities::capability())) {
+                    wp_die(esc_html__('You do not have permission to perform this action.', 'melgab-project-todo-board'));
+                }
+
+                $project_id = MM_Todo_Helpers::request_int('project_id', 'post');
+
+                if ($project_id <= 0) {
+                    wp_die(esc_html__('Invalid project selected.', 'melgab-project-todo-board'));
+                }
+
+                MM_Todo_Projects::update(
+                    $project_id,
+                    [
+                        'status' => 'active',
+                    ]
+                );
+
+                wp_safe_redirect(
+                    add_query_arg(
+                        [
+                            'page'        => 'mm-todo-dashboard',
+                            'mm_todo_msg' => 'project_restored',
+                        ],
+                        admin_url('admin.php')
+                    )
+                );
+                exit;
+            }
         }
 
         public static function handle_export_request()
@@ -800,7 +869,7 @@ if (!class_exists('MM_Todo_Admin_Menu')) {
                 ]
             );
 
-            if (strpos($hook, 'mm-todo-projects') !== false) {
+            if (strpos($hook, 'mm-todo-projects') !== false || strpos($hook, 'mm-todo-dashboard') !== false) {
                 wp_enqueue_script('jquery-ui-sortable');
                 wp_enqueue_script('mm-todo-admin');
             }
@@ -834,6 +903,51 @@ if (!class_exists('MM_Todo_Admin_Menu')) {
             }
 
             wp_die();
+        }
+
+        public static function handle_sort_projects()
+        {
+            global $wpdb;
+
+            if (!current_user_can(MM_Todo_Capabilities::capability())) {
+                wp_send_json_error(['message' => 'Permission denied.'], 403);
+            }
+
+            check_ajax_referer('mm_todo_sort_projects', 'nonce');
+
+            $table = MM_Todo_Schema::get_table('projects');
+            $order = filter_input(INPUT_POST, 'order', FILTER_DEFAULT, FILTER_REQUIRE_ARRAY);
+
+            if (!is_array($order) || empty($order)) {
+                wp_send_json_error(['message' => 'No project order received.'], 400);
+            }
+
+            foreach ($order as $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+
+                $project_id = isset($row['id']) ? absint($row['id']) : 0;
+                $sort       = isset($row['sort']) ? absint($row['sort']) : 0;
+
+                if ($project_id <= 0) {
+                    continue;
+                }
+
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+                $wpdb->update(
+                    $table,
+                    [
+                        'sort_order' => $sort,
+                        'updated_at' => MM_Todo_Helpers::now(),
+                    ],
+                    ['id' => $project_id],
+                    ['%d', '%s'],
+                    ['%d']
+                );
+            }
+
+            wp_send_json_success(['message' => 'Project order saved.']);
         }
     }
 }

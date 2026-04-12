@@ -377,4 +377,10 @@ $mm_todo_current_sort_order  = $mm_todo_edit_task_type ? (int) $mm_todo_edit_tas
             </table>
         <?php endif; ?>
     </div>
+	<?php
+	if (function_exists('mm_todo_render_footer')) {
+    mm_todo_render_footer();
+}
+	
+	?>
 </div>

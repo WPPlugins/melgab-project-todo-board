@@ -3,7 +3,7 @@
  * Project Melgab Project ToDo Board - Task Detail Admin View
  *
  * @package melgabProjectTodoBoard
- * @version 1.0.3
+ * @version 1.0.6
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -77,8 +77,8 @@ if ( $mm_todo_task_action === 'update_task' ) {
 if ( $mm_todo_task_update_action === 'add_update' ) {
     check_admin_referer( 'mm_todo_add_update', 'mm_todo_update_nonce' );
 
-    $mm_todo_note_type     = MM_Todo_Helpers::request_text( 'note_type', 'post', 'note' );
-    $mm_todo_update_title  = MM_Todo_Helpers::request_text( 'title', 'post' );
+    $mm_todo_note_type      = MM_Todo_Helpers::request_text( 'note_type', 'post', 'note' );
+    $mm_todo_update_title   = MM_Todo_Helpers::request_text( 'title', 'post' );
     $mm_todo_update_content = wp_kses_post( MM_Todo_Helpers::request_text( 'content', 'post' ) );
 
     if ( $mm_todo_update_content === '' ) {
@@ -111,6 +111,54 @@ if ( $mm_todo_task_update_action === 'add_update' ) {
 
         $mm_todo_error = 'Update could not be added.';
     }
+}
+
+if ( $mm_todo_task_update_action === 'delete_update' ) {
+    check_admin_referer( 'mm_todo_delete_update', 'mm_todo_update_nonce' );
+
+    $mm_todo_update_id = MM_Todo_Helpers::request_int( 'update_id', 'post' );
+
+    MM_Todo_Task_Updates::delete( $mm_todo_update_id );
+
+    wp_safe_redirect(
+        add_query_arg(
+            [
+                'page'    => 'mm-todo-task-detail',
+                'task_id' => $mm_todo_task_id,
+                'deleted' => 1,
+            ],
+            admin_url( 'admin.php' )
+        )
+    );
+    exit;
+}
+
+if ( $mm_todo_task_update_action === 'edit_update' ) {
+    check_admin_referer( 'mm_todo_edit_update', 'mm_todo_update_nonce' );
+
+    $mm_todo_update_id      = MM_Todo_Helpers::request_int( 'update_id', 'post' );
+    $mm_todo_update_content = wp_kses_post( MM_Todo_Helpers::request_text( 'content', 'post' ) );
+    $mm_todo_update_title   = MM_Todo_Helpers::request_text( 'title', 'post' );
+    $mm_todo_note_type      = MM_Todo_Helpers::request_text( 'note_type', 'post' );
+
+    MM_Todo_Task_Updates::update(
+        $mm_todo_update_id,
+        $mm_todo_update_content,
+        $mm_todo_update_title,
+        $mm_todo_note_type
+    );
+
+    wp_safe_redirect(
+        add_query_arg(
+            [
+                'page'    => 'mm-todo-task-detail',
+                'task_id' => $mm_todo_task_id,
+                'edited'  => 1,
+            ],
+            admin_url( 'admin.php' )
+        )
+    );
+    exit;
 }
 
 if ( $mm_todo_dependency_action === 'add_dependency' ) {
@@ -171,6 +219,10 @@ if ( MM_Todo_Helpers::request_int( 'updated', 'get' ) === 1 ) {
     $mm_todo_message = 'Task updated.';
 } elseif ( MM_Todo_Helpers::request_int( 'added', 'get' ) === 1 ) {
     $mm_todo_message = 'Task update added.';
+} elseif ( MM_Todo_Helpers::request_int( 'edited', 'get' ) === 1 ) {
+    $mm_todo_message = 'Task update edited.';
+} elseif ( MM_Todo_Helpers::request_int( 'deleted', 'get' ) === 1 ) {
+    $mm_todo_message = 'Task update deleted.';
 } elseif ( MM_Todo_Helpers::request_int( 'dep_added', 'get' ) === 1 ) {
     $mm_todo_message = 'Dependency added.';
 } elseif ( MM_Todo_Helpers::request_int( 'dep_removed', 'get' ) === 1 ) {
@@ -419,9 +471,38 @@ $mm_todo_status_class = 'status-' . sanitize_html_class( (string) $mm_todo_task-
                             <h3 class="mm-todo-timeline-title"><?php echo esc_html( $mm_todo_update->title ); ?></h3>
                         <?php endif; ?>
                         <div class="mm-todo-timeline-content"><?php echo wp_kses_post( wpautop( $mm_todo_update->content ) ); ?></div>
+
+                        <div style="margin-top:8px;">
+                            <form method="post" style="display:inline;">
+                                <?php wp_nonce_field( 'mm_todo_delete_update', 'mm_todo_update_nonce' ); ?>
+                                <input type="hidden" name="mm_todo_task_update_action" value="delete_update">
+                                <input type="hidden" name="update_id" value="<?php echo (int) $mm_todo_update->id; ?>">
+                                <button type="submit" class="button-link-delete" onclick="return confirm('Delete this update?');">Delete</button>
+                            </form>
+
+                            <details style="display:inline-block;margin-left:10px;">
+                                <summary>Edit</summary>
+                                <form method="post" style="margin-top:8px;">
+                                    <?php wp_nonce_field( 'mm_todo_edit_update', 'mm_todo_update_nonce' ); ?>
+                                    <input type="hidden" name="mm_todo_task_update_action" value="edit_update">
+                                    <input type="hidden" name="update_id" value="<?php echo (int) $mm_todo_update->id; ?>">
+
+                                    <input type="text" name="title" value="<?php echo esc_attr( $mm_todo_update->title ); ?>" placeholder="Title" style="width:100%;margin-bottom:5px;">
+                                    <textarea name="content" rows="4" style="width:100%;"><?php echo esc_textarea( $mm_todo_update->content ); ?></textarea>
+
+                                    <button type="submit" class="button button-small button-primary" style="margin-top:5px;">Save</button>
+                                </form>
+                            </details>
+                        </div>
                     </div>
                 <?php endforeach; ?>
             </div>
         </div>
     <?php endif; ?>
+
+    <?php
+    if ( function_exists( 'mm_todo_render_footer' ) ) {
+        mm_todo_render_footer();
+    }
+    ?>
 </div>

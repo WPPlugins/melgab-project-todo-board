@@ -254,4 +254,10 @@ $mm_todo_show_archived       = MM_Todo_Helpers::request_int('show_archived', 'ge
             </p>
         </form>
     </div>
+	<?php
+	if (function_exists('mm_todo_render_footer')) {
+    mm_todo_render_footer();
+}
+	
+	?>
 </div>

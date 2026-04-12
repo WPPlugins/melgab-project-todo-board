@@ -3,7 +3,7 @@
  * Project Melgab Project ToDo Board - Project list view
  *
  * @package melgabProjectTodoBoard
- * @version 1.0.3
+ * @version 1.0.10
  */
 
 if (!defined('ABSPATH')) {
@@ -21,6 +21,7 @@ $mm_todo_task_statuses     = MM_Todo_Schema::get_task_statuses();
 $mm_todo_task_types        = MM_Todo_Task_Types::get_all();
 $mm_todo_default_task_type = (class_exists('MM_Todo_Task_Types') && method_exists('MM_Todo_Task_Types', 'get_default')) ? MM_Todo_Task_Types::get_default() : null;
 $mm_todo_tasks_table       = MM_Todo_Schema::get_table('tasks');
+$mm_todo_today_ts          = strtotime(current_time('Y-m-d'));
 
 $mm_todo_task_type_lookup = [];
 if (!empty($mm_todo_task_types)) {
@@ -28,6 +29,83 @@ if (!empty($mm_todo_task_types)) {
         $mm_todo_task_type_lookup[(int) $mm_todo_task_type_item->id] = $mm_todo_task_type_item;
     }
 }
+
+$mm_todo_get_deadline_meta = static function ($mm_todo_date_due) use ($mm_todo_today_ts) {
+    $mm_todo_date_due = is_string($mm_todo_date_due) ? trim($mm_todo_date_due) : '';
+
+    if ($mm_todo_date_due === '' || $mm_todo_date_due === '0000-00-00') {
+        return [
+            'has_deadline' => false,
+            'label'        => '',
+            'row_style'    => '',
+            'chip_style'   => '',
+        ];
+    }
+
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $mm_todo_date_due)) {
+        return [
+            'has_deadline' => false,
+            'label'        => '',
+            'row_style'    => '',
+            'chip_style'   => '',
+        ];
+    }
+
+    $mm_todo_due_dt    = DateTime::createFromFormat('Y-m-d', $mm_todo_date_due);
+    $mm_todo_dt_errors = DateTime::getLastErrors();
+
+    if (
+        !$mm_todo_due_dt ||
+        !empty($mm_todo_dt_errors['warning_count']) ||
+        !empty($mm_todo_dt_errors['error_count']) ||
+        $mm_todo_due_dt->format('Y-m-d') !== $mm_todo_date_due
+    ) {
+        return [
+            'has_deadline' => false,
+            'label'        => '',
+            'row_style'    => '',
+            'chip_style'   => '',
+        ];
+    }
+
+    $mm_todo_due_ts    = $mm_todo_due_dt->getTimestamp();
+    $mm_todo_day_diff  = (int) floor(($mm_todo_due_ts - $mm_todo_today_ts) / DAY_IN_SECONDS);
+    $mm_todo_date_text = date_i18n('j M Y', $mm_todo_due_ts);
+
+    if ($mm_todo_day_diff < 0) {
+        return [
+            'has_deadline' => true,
+            'label'        => 'Overdue: ' . $mm_todo_date_text,
+            'row_style'    => 'background:#fff1f2;border-color:#fecdd3;',
+            'chip_style'   => 'background:#ffe4e6;color:#9f1239;border:1px solid #fecdd3;',
+        ];
+    }
+
+    if (0 === $mm_todo_day_diff) {
+        return [
+            'has_deadline' => true,
+            'label'        => 'Due today',
+            'row_style'    => 'background:#fff7ed;border-color:#fed7aa;',
+            'chip_style'   => 'background:#ffedd5;color:#9a3412;border:1px solid #fdba74;',
+        ];
+    }
+
+    if ($mm_todo_day_diff <= 3) {
+        return [
+            'has_deadline' => true,
+            'label'        => 'Due ' . $mm_todo_date_text,
+            'row_style'    => 'background:#fffbeb;border-color:#fde68a;',
+            'chip_style'   => 'background:#fef3c7;color:#92400e;border:1px solid #fcd34d;',
+        ];
+    }
+
+    return [
+        'has_deadline' => true,
+        'label'        => 'Due ' . $mm_todo_date_text,
+        'row_style'    => '',
+        'chip_style'   => 'background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;',
+    ];
+};
 
 $mm_todo_message = '';
 $error           = '';
@@ -47,9 +125,7 @@ $mm_todo_quick_add_values = [
 
 $mm_todo_project_action = MM_Todo_Helpers::request_key('mm_todo_project_action', 'post');
 
-if (
-    $mm_todo_project_action === 'toggle_task_complete'
-) {
+if ($mm_todo_project_action === 'toggle_task_complete') {
     check_admin_referer('mm_todo_toggle_task_complete', 'mm_todo_project_nonce');
 
     $mm_todo_task_id             = MM_Todo_Helpers::request_int('task_id', 'post');
@@ -101,9 +177,7 @@ if (
     }
 }
 
-if (
-    $mm_todo_project_action === 'quick_add_task'
-) {
+if ($mm_todo_project_action === 'quick_add_task') {
     check_admin_referer('mm_todo_quick_add_task', 'mm_todo_project_nonce');
 
     $mm_todo_project_id        = MM_Todo_Helpers::request_int('project_id', 'post');
@@ -168,9 +242,7 @@ if (
     }
 }
 
-if (
-    $mm_todo_project_action === 'add_project'
-) {
+if ($mm_todo_project_action === 'add_project') {
     check_admin_referer('mm_todo_add_project', 'mm_todo_project_nonce');
 
     $title                 = MM_Todo_Helpers::request_text('title', 'post');
@@ -216,9 +288,7 @@ if (
     }
 }
 
-if (
-    $mm_todo_project_action === 'update_project'
-) {
+if ($mm_todo_project_action === 'update_project') {
     check_admin_referer('mm_todo_update_project', 'mm_todo_project_nonce');
 
     $mm_todo_project_id    = MM_Todo_Helpers::request_int('project_id', 'post');
@@ -264,6 +334,129 @@ if (
     }
 }
 
+if ($mm_todo_project_action === 'archive_project') {
+    check_admin_referer('mm_todo_archive_project', 'mm_todo_project_nonce');
+
+    $mm_todo_project_id = MM_Todo_Helpers::request_int('project_id', 'post');
+
+    if ($mm_todo_project_id <= 0) {
+        $error = 'Invalid project selected.';
+    } else {
+        MM_Todo_Projects::update($mm_todo_project_id, [
+            'status' => 'archived',
+        ]);
+
+        $mm_todo_live_projects = array_values(
+            array_filter(
+                MM_Todo_Projects::get_all(),
+                static function ($mm_todo_project) {
+                    return isset($mm_todo_project->status) && $mm_todo_project->status !== 'archived';
+                }
+            )
+        );
+
+        $mm_todo_redirect_args = [
+            'page'             => 'mm-todo-projects',
+            'project_archived' => 1,
+        ];
+
+        if (!empty($mm_todo_live_projects)) {
+            $mm_todo_redirect_args['project_id'] = (int) $mm_todo_live_projects[0]->id;
+        }
+
+        wp_safe_redirect(add_query_arg($mm_todo_redirect_args, admin_url('admin.php')));
+        exit;
+    }
+}
+
+if ($mm_todo_project_action === 'delete_project') {
+    check_admin_referer('mm_todo_delete_project', 'mm_todo_project_nonce');
+
+    $mm_todo_project_id              = MM_Todo_Helpers::request_int('project_id', 'post');
+    $mm_todo_projects_table          = MM_Todo_Schema::get_table('projects');
+    $mm_todo_task_updates_table      = MM_Todo_Schema::get_table('task_updates');
+    $mm_todo_task_dependencies_table = MM_Todo_Schema::get_table('task_dependencies');
+
+    if ($mm_todo_project_id <= 0) {
+        $error = 'Invalid project selected.';
+    } else {
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+        $mm_todo_project_task_ids = $wpdb->get_col(
+            $wpdb->prepare(
+                'SELECT id FROM %i WHERE project_id = %d',
+                $mm_todo_tasks_table,
+                $mm_todo_project_id
+            )
+        );
+
+        if (!empty($mm_todo_project_task_ids)) {
+            foreach ($mm_todo_project_task_ids as $mm_todo_related_task_id) {
+                $mm_todo_related_task_id = absint($mm_todo_related_task_id);
+
+                if ($mm_todo_related_task_id <= 0) {
+                    continue;
+                }
+
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+                $wpdb->delete(
+                    $mm_todo_task_updates_table,
+                    ['task_id' => $mm_todo_related_task_id],
+                    ['%d']
+                );
+
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+                $wpdb->delete(
+                    $mm_todo_task_dependencies_table,
+                    ['task_id' => $mm_todo_related_task_id],
+                    ['%d']
+                );
+
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+                $wpdb->delete(
+                    $mm_todo_task_dependencies_table,
+                    ['depends_on_task_id' => $mm_todo_related_task_id],
+                    ['%d']
+                );
+            }
+        }
+
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+        $wpdb->delete(
+            $mm_todo_tasks_table,
+            ['project_id' => $mm_todo_project_id],
+            ['%d']
+        );
+
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+        $wpdb->delete(
+            $mm_todo_projects_table,
+            ['id' => $mm_todo_project_id],
+            ['%d']
+        );
+
+        $mm_todo_remaining_projects = array_values(
+            array_filter(
+                MM_Todo_Projects::get_all(),
+                static function ($mm_todo_project) {
+                    return isset($mm_todo_project->status) && $mm_todo_project->status !== 'archived';
+                }
+            )
+        );
+
+        $mm_todo_redirect_args = [
+            'page'            => 'mm-todo-projects',
+            'project_deleted' => 1,
+        ];
+
+        if (!empty($mm_todo_remaining_projects)) {
+            $mm_todo_redirect_args['project_id'] = (int) $mm_todo_remaining_projects[0]->id;
+        }
+
+        wp_safe_redirect(add_query_arg($mm_todo_redirect_args, admin_url('admin.php')));
+        exit;
+    }
+}
+
 if (MM_Todo_Helpers::request_int('added', 'get') === 1) {
     $mm_todo_message = 'Project added.';
 } elseif (MM_Todo_Helpers::request_int('updated', 'get') === 1) {
@@ -272,9 +465,21 @@ if (MM_Todo_Helpers::request_int('added', 'get') === 1) {
     $mm_todo_message = 'Task updated.';
 } elseif (MM_Todo_Helpers::request_int('task_added', 'get') === 1) {
     $mm_todo_message = 'Task added.';
+} elseif (MM_Todo_Helpers::request_int('project_archived', 'get') === 1) {
+    $mm_todo_message = 'Project archived.';
+} elseif (MM_Todo_Helpers::request_int('project_deleted', 'get') === 1) {
+    $mm_todo_message = 'Project deleted.';
 }
 
-$mm_todo_projects = MM_Todo_Projects::get_all();
+$mm_todo_projects_all = MM_Todo_Projects::get_all();
+$mm_todo_projects     = array_values(
+    array_filter(
+        $mm_todo_projects_all,
+        static function ($mm_todo_project) {
+            return isset($mm_todo_project->status) && $mm_todo_project->status !== 'archived';
+        }
+    )
+);
 
 $mm_todo_task_counts   = [];
 $mm_todo_open_counts   = [];
@@ -326,13 +531,20 @@ if (!empty($mm_todo_projects)) {
 }
 
 $mm_todo_selected_project_id = MM_Todo_Helpers::request_int('project_id', 'get');
-if ($mm_todo_selected_project_id <= 0 && !empty($mm_todo_projects)) {
-    $mm_todo_selected_project_id = (int) $mm_todo_projects[0]->id;
+$mm_todo_selected_project    = $mm_todo_selected_project_id ? MM_Todo_Projects::get($mm_todo_selected_project_id) : null;
+
+if (!$mm_todo_selected_project || $mm_todo_selected_project->status === 'archived') {
+    if (!empty($mm_todo_projects)) {
+        $mm_todo_selected_project_id = (int) $mm_todo_projects[0]->id;
+        $mm_todo_selected_project    = MM_Todo_Projects::get($mm_todo_selected_project_id);
+    } else {
+        $mm_todo_selected_project_id = 0;
+        $mm_todo_selected_project    = null;
+    }
 }
 
-$mm_todo_selected_project = $mm_todo_selected_project_id ? MM_Todo_Projects::get($mm_todo_selected_project_id) : null;
-
 $mm_todo_selected_tasks  = [];
+$mm_todo_pinned_tasks    = [];
 $mm_todo_open_tasks      = [];
 $mm_todo_completed_tasks = [];
 
@@ -353,8 +565,21 @@ if ($mm_todo_selected_project_id > 0) {
     );
 
     foreach ($mm_todo_selected_tasks as $mm_todo_task) {
+        $mm_todo_is_pinned_task = false;
+
+        if (!empty($mm_todo_task->task_type_id) && isset($mm_todo_task_type_lookup[(int) $mm_todo_task->task_type_id])) {
+            $mm_todo_task_type_for_pin = $mm_todo_task_type_lookup[(int) $mm_todo_task->task_type_id];
+            $mm_todo_is_pinned_task    = (isset($mm_todo_task_type_for_pin->label) && strtolower((string) $mm_todo_task_type_for_pin->label) === 'pinned');
+        }
+
+        if (!$mm_todo_is_pinned_task && !empty($mm_todo_task->is_pinned)) {
+            $mm_todo_is_pinned_task = true;
+        }
+
         if (in_array($mm_todo_task->status, $mm_todo_done_statuses, true)) {
             $mm_todo_completed_tasks[] = $mm_todo_task;
+        } elseif ($mm_todo_is_pinned_task) {
+            $mm_todo_pinned_tasks[] = $mm_todo_task;
         } else {
             $mm_todo_open_tasks[] = $mm_todo_task;
         }
@@ -410,7 +635,7 @@ if ($mm_todo_selected_project_id > 0) {
 
     <div class="mm-todo-project-board">
         <?php if (!$mm_todo_selected_project) : ?>
-            <div class="mm-todo-empty-state">No project selected yet.</div>
+            <div class="mm-todo-empty-state">No active projects to show.</div>
         <?php else : ?>
             <?php
             $mm_todo_tasks_url = add_query_arg(
@@ -529,12 +754,127 @@ if ($mm_todo_selected_project_id > 0) {
                 </details>
             </div>
 
+            <?php if (!empty($mm_todo_pinned_tasks)) : ?>
+                <div class="mm-todo-panel mm-todo-panel--subtle mm-todo-pinned-tasks-panel">
+                    <div class="mm-todo-collapsible-summary">
+                        <span class="dashicons dashicons-pushpin" aria-hidden="true"></span>
+                        <span class="mm-todo-collapsible-summary-text">Pinned tasks</span>
+                    </div>
+
+                    <div class="mm-todo-task-list mm-todo-task-list--pinned">
+                        <?php foreach ($mm_todo_pinned_tasks as $mm_todo_task) : ?>
+                            <?php
+                            $mm_todo_task_updates    = class_exists('MM_Todo_Task_Updates') ? MM_Todo_Task_Updates::get_by_task($mm_todo_task->id) : [];
+                            $mm_todo_task_detail_url = add_query_arg(
+                                [
+                                    'page'    => 'mm-todo-task-detail',
+                                    'task_id' => (int) $mm_todo_task->id,
+                                ],
+                                admin_url('admin.php')
+                            );
+                            $mm_todo_deadline_meta = $mm_todo_get_deadline_meta($mm_todo_task->date_due);
+
+                            $mm_todo_summary_text = '';
+                            if (!empty($mm_todo_task->short_description)) {
+                                $mm_todo_summary_text = $mm_todo_task->short_description;
+                            } elseif (!empty($mm_todo_task->long_description)) {
+                                $mm_todo_summary_text = wp_trim_words(wp_strip_all_tags((string) $mm_todo_task->long_description), 22, '…');
+                            }
+                            ?>
+                            <div class="mm-todo-task-row mm-todo-task-row--pinned" style="<?php echo esc_attr($mm_todo_deadline_meta['row_style']); ?>">
+                                <div class="mm-todo-task-main">
+                                    <?php if (!empty($mm_todo_task->task_type_id) && isset($mm_todo_task_type_lookup[(int) $mm_todo_task->task_type_id])) : ?>
+                                        <?php
+                                        $mm_todo_task_type        = $mm_todo_task_type_lookup[(int) $mm_todo_task->task_type_id];
+                                        $mm_todo_task_type_icon   = !empty($mm_todo_task_type->icon) ? $mm_todo_task_type->icon : 'dashicons-category';
+                                        $mm_todo_task_type_colour = !empty($mm_todo_task_type->icon_colour) ? $mm_todo_task_type->icon_colour : '#6b7280';
+                                        $mm_todo_task_type_label  = !empty($mm_todo_task_type->label) ? $mm_todo_task_type->label : 'Task type';
+                                        ?>
+                                        <span class="mm-todo-chip" title="<?php echo esc_attr($mm_todo_task_type_label); ?>" aria-label="<?php echo esc_attr($mm_todo_task_type_label); ?>">
+                                            <span class="dashicons <?php echo esc_attr($mm_todo_task_type_icon); ?>" style="color:<?php echo esc_attr($mm_todo_task_type_colour); ?>;font-size:14px;width:14px;height:14px;"></span>
+                                        </span>
+                                    <?php endif; ?>
+
+                                    <div>
+                                        <form method="post" class="mm-todo-task-toggle-form">
+                                            <?php wp_nonce_field('mm_todo_toggle_task_complete', 'mm_todo_project_nonce'); ?>
+                                            <input type="hidden" name="mm_todo_project_action" value="toggle_task_complete">
+                                            <input type="hidden" name="task_id" value="<?php echo (int) $mm_todo_task->id; ?>">
+                                            <input type="hidden" name="selected_project_id" value="<?php echo (int) $mm_todo_selected_project_id; ?>">
+                                            <input type="hidden" name="current_status" value="<?php echo esc_attr($mm_todo_task->status); ?>">
+                                            <button type="submit" class="mm-todo-task-toggle" aria-label="Mark task complete"></button>
+                                        </form>
+                                    </div>
+
+                                    <div>
+                                        <div class="mm-todo-task-title-line">
+                                            <p class="mm-todo-task-title">
+                                                <a href="<?php echo esc_url($mm_todo_task_detail_url); ?>">
+                                                    <?php echo esc_html($mm_todo_task->title); ?>
+                                                </a>
+                                            </p>
+                                            <span class="mm-todo-chip">Pinned</span>
+                                            <?php if ($mm_todo_deadline_meta['has_deadline']) : ?>
+                                                <span class="mm-todo-chip" style="<?php echo esc_attr($mm_todo_deadline_meta['chip_style']); ?>">
+                                                    <?php echo esc_html($mm_todo_deadline_meta['label']); ?>
+                                                </span>
+                                            <?php endif; ?>
+                                        </div>
+
+                                        <?php if ($mm_todo_summary_text !== '') : ?>
+                                            <p class="mm-todo-task-summary"><?php echo esc_html($mm_todo_summary_text); ?></p>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+
+                                <?php if (!empty($mm_todo_task->long_description)) : ?>
+                                    <div class="mm-todo-task-extra">
+                                        <details>
+                                            <summary>View details</summary>
+                                            <div class="mm-todo-task-extra-content">
+                                                <?php echo wp_kses_post(wpautop($mm_todo_task->long_description)); ?>
+                                            </div>
+                                        </details>
+                                    </div>
+                                <?php endif; ?>
+
+                                <?php if (!empty($mm_todo_task_updates)) : ?>
+                                    <div class="mm-todo-task-extra">
+                                        <details>
+                                            <summary>Updates (<?php echo (int) count($mm_todo_task_updates); ?>)</summary>
+                                            <div class="mm-todo-task-extra-content">
+                                                <?php foreach ($mm_todo_task_updates as $mm_todo_update) : ?>
+                                                    <div class="mm-todo-task-update-item" style="margin-bottom:12px;">
+                                                        <div class="mm-todo-task-update-date" style="font-size:12px;color:#666;margin-bottom:4px;">
+                                                            <?php echo esc_html(date_i18n('j M Y H:i', strtotime($mm_todo_update->created_at))); ?>
+                                                        </div>
+                                                        <?php if (!empty($mm_todo_update->title)) : ?>
+                                                            <div class="mm-todo-task-update-title" style="font-weight:600;margin-bottom:4px;">
+                                                                <?php echo esc_html($mm_todo_update->title); ?>
+                                                            </div>
+                                                        <?php endif; ?>
+                                                        <div class="mm-todo-task-update-content">
+                                                            <?php echo wp_kses_post(wpautop($mm_todo_update->content)); ?>
+                                                        </div>
+                                                    </div>
+                                                <?php endforeach; ?>
+                                            </div>
+                                        </details>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            <?php endif; ?>
+
             <div class="mm-todo-task-list" id="mm-todo-sortable-tasks">
                 <?php if (empty($mm_todo_open_tasks)) : ?>
                     <div class="mm-todo-empty-state">No open tasks in this project.</div>
                 <?php else : ?>
                     <?php foreach ($mm_todo_open_tasks as $mm_todo_task) : ?>
                         <?php
+                        $mm_todo_task_updates    = class_exists('MM_Todo_Task_Updates') ? MM_Todo_Task_Updates::get_by_task($mm_todo_task->id) : [];
                         $mm_todo_task_detail_url = add_query_arg(
                             [
                                 'page'    => 'mm-todo-task-detail',
@@ -542,6 +882,7 @@ if ($mm_todo_selected_project_id > 0) {
                             ],
                             admin_url('admin.php')
                         );
+                        $mm_todo_deadline_meta = $mm_todo_get_deadline_meta($mm_todo_task->date_due);
 
                         $mm_todo_summary_text = '';
                         if (!empty($mm_todo_task->short_description)) {
@@ -550,7 +891,7 @@ if ($mm_todo_selected_project_id > 0) {
                             $mm_todo_summary_text = wp_trim_words(wp_strip_all_tags((string) $mm_todo_task->long_description), 22, '…');
                         }
                         ?>
-                        <div class="mm-todo-task-row" data-task-id="<?php echo (int) $mm_todo_task->id; ?>">
+                        <div class="mm-todo-task-row" data-task-id="<?php echo (int) $mm_todo_task->id; ?>" style="<?php echo esc_attr($mm_todo_deadline_meta['row_style']); ?>">
                             <div class="mm-todo-task-main">
                                 <div class="mm-todo-task-drag-handle" title="Drag to reorder" aria-hidden="true">⋮⋮</div>
                                 <div>
@@ -573,6 +914,11 @@ if ($mm_todo_selected_project_id > 0) {
                                         </p>
                                         <?php if (!empty($mm_todo_task->is_pinned)) : ?>
                                             <span class="mm-todo-chip">Pinned</span>
+                                        <?php endif; ?>
+                                        <?php if ($mm_todo_deadline_meta['has_deadline']) : ?>
+                                            <span class="mm-todo-chip" style="<?php echo esc_attr($mm_todo_deadline_meta['chip_style']); ?>">
+                                                <?php echo esc_html($mm_todo_deadline_meta['label']); ?>
+                                            </span>
                                         <?php endif; ?>
                                     </div>
 
@@ -610,7 +956,31 @@ if ($mm_todo_selected_project_id > 0) {
                                     </details>
                                 </div>
                             <?php endif; ?>
-                        </div>
+
+                            <?php if (!empty($mm_todo_task_updates)) : ?>
+                                <div class="mm-todo-task-extra">
+                                    <details>
+                                        <summary>Updates (<?php echo (int) count($mm_todo_task_updates); ?>)</summary>
+                                        <div class="mm-todo-task-extra-content">
+                                            <?php foreach ($mm_todo_task_updates as $mm_todo_update) : ?>
+                                                <div class="mm-todo-task-update-item" style="margin-bottom:12px;">
+                                                    <div class="mm-todo-task-update-date" style="font-size:12px;color:#666;margin-bottom:4px;">
+                                                        <?php echo esc_html(date_i18n('j M Y H:i', strtotime($mm_todo_update->created_at))); ?>
+                                                    </div>
+                                                    <?php if (!empty($mm_todo_update->title)) : ?>
+                                                        <div class="mm-todo-task-update-title" style="font-weight:600;margin-bottom:4px;">
+                                                            <?php echo esc_html($mm_todo_update->title); ?>
+                                                        </div>
+                                                    <?php endif; ?>
+                                                    <div class="mm-todo-task-update-content">
+                                                        <?php echo wp_kses_post(wpautop($mm_todo_update->content)); ?>
+                                                    </div>
+                                                <?php endforeach; ?>
+                                            </div>
+                                        </details>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
                     <?php endforeach; ?>
                 <?php endif; ?>
             </div>
@@ -628,6 +998,7 @@ if ($mm_todo_selected_project_id > 0) {
                         <div class="mm-todo-task-list mm-todo-completed-tasks">
                             <?php foreach ($mm_todo_completed_tasks as $mm_todo_task) : ?>
                                 <?php
+                                $mm_todo_task_updates    = class_exists('MM_Todo_Task_Updates') ? MM_Todo_Task_Updates::get_by_task($mm_todo_task->id) : [];
                                 $mm_todo_task_detail_url = add_query_arg(
                                     [
                                         'page'    => 'mm-todo-task-detail',
@@ -635,6 +1006,7 @@ if ($mm_todo_selected_project_id > 0) {
                                     ],
                                     admin_url('admin.php')
                                 );
+                                $mm_todo_deadline_meta = $mm_todo_get_deadline_meta($mm_todo_task->date_due);
 
                                 $mm_todo_summary_text = '';
                                 if (!empty($mm_todo_task->short_description)) {
@@ -643,7 +1015,7 @@ if ($mm_todo_selected_project_id > 0) {
                                     $mm_todo_summary_text = wp_trim_words(wp_strip_all_tags((string) $mm_todo_task->long_description), 22, '…');
                                 }
                                 ?>
-                                <div class="mm-todo-task-row is-complete">
+                                <div class="mm-todo-task-row is-complete" style="<?php echo esc_attr($mm_todo_deadline_meta['row_style']); ?>">
                                     <div class="mm-todo-task-main">
                                         <div>
                                             <form method="post" class="mm-todo-task-toggle-form">
@@ -663,6 +1035,11 @@ if ($mm_todo_selected_project_id > 0) {
                                                         <?php echo esc_html($mm_todo_task->title); ?>
                                                     </a>
                                                 </p>
+                                                <?php if ($mm_todo_deadline_meta['has_deadline']) : ?>
+                                                    <span class="mm-todo-chip" style="<?php echo esc_attr($mm_todo_deadline_meta['chip_style']); ?>">
+                                                        <?php echo esc_html($mm_todo_deadline_meta['label']); ?>
+                                                    </span>
+                                                <?php endif; ?>
                                             </div>
 
                                             <?php if ($mm_todo_summary_text !== '') : ?>
@@ -677,6 +1054,31 @@ if ($mm_todo_selected_project_id > 0) {
                                                 <summary>View details</summary>
                                                 <div class="mm-todo-task-extra-content">
                                                     <?php echo wp_kses_post(wpautop($mm_todo_task->long_description)); ?>
+                                                </div>
+                                            </details>
+                                        </div>
+                                    <?php endif; ?>
+
+                                    <?php if (!empty($mm_todo_task_updates)) : ?>
+                                        <div class="mm-todo-task-extra">
+                                            <details>
+                                                <summary>Updates (<?php echo (int) count($mm_todo_task_updates); ?>)</summary>
+                                                <div class="mm-todo-task-extra-content">
+                                                    <?php foreach ($mm_todo_task_updates as $mm_todo_update) : ?>
+                                                        <div class="mm-todo-task-update-item" style="margin-bottom:12px;">
+                                                            <div class="mm-todo-task-update-date" style="font-size:12px;color:#666;margin-bottom:4px;">
+                                                                <?php echo esc_html(date_i18n('j M Y H:i', strtotime($mm_todo_update->created_at))); ?>
+                                                            </div>
+                                                            <?php if (!empty($mm_todo_update->title)) : ?>
+                                                                <div class="mm-todo-task-update-title" style="font-weight:600;margin-bottom:4px;">
+                                                                    <?php echo esc_html($mm_todo_update->title); ?>
+                                                                </div>
+                                                            <?php endif; ?>
+                                                            <div class="mm-todo-task-update-content">
+                                                                <?php echo wp_kses_post(wpautop($mm_todo_update->content)); ?>
+                                                            </div>
+                                                        </div>
+                                                    <?php endforeach; ?>
                                                 </div>
                                             </details>
                                         </div>
@@ -753,10 +1155,38 @@ if ($mm_todo_selected_project_id > 0) {
                                     <button type="submit" class="button button-primary">Save Project Settings</button>
                                 </div>
                             </form>
+
+                            <div class="mm-todo-project-danger-zone" style="margin-top:18px;padding-top:18px;border-top:1px solid #e5e7eb;">
+                                <h3 style="margin:0 0 10px;">Danger zone</h3>
+                                <p style="margin:0 0 12px;color:#6b7280;">Archive this project to hide it from normal work, or permanently delete it and all related tasks, updates and dependencies.</p>
+
+                                <div class="mm-todo-project-settings-actions">
+                                    <?php if ($mm_todo_selected_project->status !== 'archived') : ?>
+                                        <form method="post" style="display:inline-block;margin-right:8px;">
+                                            <?php wp_nonce_field('mm_todo_archive_project', 'mm_todo_project_nonce'); ?>
+                                            <input type="hidden" name="mm_todo_project_action" value="archive_project">
+                                            <input type="hidden" name="project_id" value="<?php echo (int) $mm_todo_selected_project->id; ?>">
+                                            <button type="submit" class="button">Archive Project</button>
+                                        </form>
+                                    <?php endif; ?>
+
+                                    <form method="post" style="display:inline-block;">
+                                        <?php wp_nonce_field('mm_todo_delete_project', 'mm_todo_project_nonce'); ?>
+                                        <input type="hidden" name="mm_todo_project_action" value="delete_project">
+                                        <input type="hidden" name="project_id" value="<?php echo (int) $mm_todo_selected_project->id; ?>">
+                                        <button type="submit" class="button button-link-delete" onclick="return confirm('Delete this project and all related tasks, updates and dependencies? This cannot be undone.');">Delete Project</button>
+                                    </form>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </details>
             </div>
+
         <?php endif; ?>
 </div>
-</div>
+<?php
+if (function_exists('mm_todo_render_footer')) {
+    mm_todo_render_footer();
+}
+?>

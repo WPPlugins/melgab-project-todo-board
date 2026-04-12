@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Melgab Project ToDo Board
  * Description: A simple to use projects and tasks board to help keep your projects and their individual tasks organised and clearly tracked in one place.
- * Version: 1.0.1
+ * Version: 1.0.2
  * Author: Melgab Media
  * Author URI: https://melgabmedia.com
  * License: GPL2+
@@ -14,7 +14,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('MM_TODO_CORE_VERSION', '1.0.1');
+define('MM_TODO_CORE_VERSION', '1.0.2');
 define('MM_TODO_CORE_FILE', __FILE__);
 define('MM_TODO_CORE_DIR', plugin_dir_path(__FILE__));
 define('MM_TODO_CORE_URL', plugin_dir_url(__FILE__));
@@ -30,6 +30,11 @@ require_once MM_TODO_CORE_DIR . 'includes/mm-todo-tasks.php';
 require_once MM_TODO_CORE_DIR . 'includes/mm-todo-task-types.php';
 require_once MM_TODO_CORE_DIR . 'includes/mm-todo-task-updates.php';
 require_once MM_TODO_CORE_DIR . 'includes/mm-todo-dependencies.php';
+
+/**
+ * Shared footer helper
+ */
+require_once MM_TODO_CORE_DIR . 'includes/mm-todo-footer.php';
 
 /**
  * Activation hook.
