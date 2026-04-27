@@ -3,7 +3,7 @@
  * Project Melgab Project ToDo Board - Project list view
  *
  * @package melgabProjectTodoBoard
- * @version 1.0.10
+ * @version 1.0.18
  */
 
 if (!defined('ABSPATH')) {
@@ -457,6 +457,89 @@ if ($mm_todo_project_action === 'delete_project') {
     }
 }
 
+if ($mm_todo_project_action === 'save_task_order') {
+    check_admin_referer('mm_todo_save_task_order', 'mm_todo_task_order_nonce');
+
+    $mm_todo_is_ajax_order_save = MM_Todo_Helpers::request_int('mm_todo_ajax', 'post') === 1;
+    $mm_todo_project_id         = MM_Todo_Helpers::request_int('project_id', 'post');
+    $mm_todo_order_raw          = filter_input(INPUT_POST, 'task_order', FILTER_DEFAULT, FILTER_REQUIRE_ARRAY);
+    $mm_todo_order_csv          = MM_Todo_Helpers::request_text('task_order_csv', 'post');
+    $mm_todo_order              = [];
+
+    if (is_array($mm_todo_order_raw)) {
+        foreach ($mm_todo_order_raw as $mm_todo_order_item) {
+            $mm_todo_task_id = absint($mm_todo_order_item);
+
+            if ($mm_todo_task_id > 0 && !in_array($mm_todo_task_id, $mm_todo_order, true)) {
+                $mm_todo_order[] = $mm_todo_task_id;
+            }
+        }
+    }
+
+    if (empty($mm_todo_order) && $mm_todo_order_csv !== '') {
+        $mm_todo_order_csv_items = explode(',', $mm_todo_order_csv);
+
+        foreach ($mm_todo_order_csv_items as $mm_todo_order_csv_item) {
+            $mm_todo_task_id = absint($mm_todo_order_csv_item);
+
+            if ($mm_todo_task_id > 0 && !in_array($mm_todo_task_id, $mm_todo_order, true)) {
+                $mm_todo_order[] = $mm_todo_task_id;
+            }
+        }
+    }
+
+    if ($mm_todo_project_id <= 0 || empty($mm_todo_order)) {
+        $error = 'Task order could not be saved because no revised order was received.';
+
+        if ($mm_todo_is_ajax_order_save) {
+            wp_send_json_error(['message' => $error]);
+        }
+    } else {
+        $mm_todo_position = 10;
+
+        foreach ($mm_todo_order as $mm_todo_task_id) {
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+            $wpdb->update(
+                $mm_todo_tasks_table,
+                [
+                    'sort_order' => $mm_todo_position,
+                    'updated_at' => MM_Todo_Helpers::now(),
+                ],
+                [
+                    'id'         => $mm_todo_task_id,
+                    'project_id' => $mm_todo_project_id,
+                ],
+                [
+                    '%d',
+                    '%s',
+                ],
+                [
+                    '%d',
+                    '%d',
+                ]
+            );
+
+            $mm_todo_position += 10;
+        }
+
+        if ($mm_todo_is_ajax_order_save) {
+            wp_send_json_success(['message' => 'Task order saved.']);
+        }
+
+        $mm_todo_redirect_url = add_query_arg(
+            [
+                'page'             => 'mm-todo-projects',
+                'project_id'       => $mm_todo_project_id,
+                'task_order_saved' => 1,
+            ],
+            admin_url('admin.php')
+        );
+
+        wp_safe_redirect($mm_todo_redirect_url);
+        exit;
+    }
+}
+
 if (MM_Todo_Helpers::request_int('added', 'get') === 1) {
     $mm_todo_message = 'Project added.';
 } elseif (MM_Todo_Helpers::request_int('updated', 'get') === 1) {
@@ -469,6 +552,8 @@ if (MM_Todo_Helpers::request_int('added', 'get') === 1) {
     $mm_todo_message = 'Project archived.';
 } elseif (MM_Todo_Helpers::request_int('project_deleted', 'get') === 1) {
     $mm_todo_message = 'Project deleted.';
+} elseif (MM_Todo_Helpers::request_int('task_order_saved', 'get') === 1) {
+    $mm_todo_message = 'Task order saved.';
 }
 
 $mm_todo_projects_all = MM_Todo_Projects::get_all();
@@ -549,6 +634,62 @@ $mm_todo_open_tasks      = [];
 $mm_todo_completed_tasks = [];
 
 if ($mm_todo_selected_project_id > 0) {
+    // Normalise existing task ordering for older rows where sort_order is empty/duplicated.
+    // This gives drag-and-drop a stable baseline without requiring manual database edits.
+    // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+    $mm_todo_order_check_rows = $wpdb->get_results(
+        $wpdb->prepare(
+            "SELECT id, sort_order
+             FROM {$wpdb->prefix}mm_todo_tasks
+             WHERE project_id = %d
+             ORDER BY
+                CASE WHEN sort_order IS NULL OR sort_order <= 0 THEN 1 ELSE 0 END ASC,
+                sort_order ASC,
+                id ASC",
+            $mm_todo_selected_project_id
+        )
+    );
+
+    $mm_todo_seen_sort_orders      = [];
+    $mm_todo_order_needs_rebuild   = false;
+    $mm_todo_rebuild_sort_position = 10;
+
+    foreach ($mm_todo_order_check_rows as $mm_todo_order_check_row) {
+        $mm_todo_existing_sort_order = isset($mm_todo_order_check_row->sort_order) ? (int) $mm_todo_order_check_row->sort_order : 0;
+
+        if ($mm_todo_existing_sort_order <= 0 || isset($mm_todo_seen_sort_orders[$mm_todo_existing_sort_order])) {
+            $mm_todo_order_needs_rebuild = true;
+            break;
+        }
+
+        $mm_todo_seen_sort_orders[$mm_todo_existing_sort_order] = true;
+    }
+
+    if ($mm_todo_order_needs_rebuild) {
+        foreach ($mm_todo_order_check_rows as $mm_todo_order_check_row) {
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+            $wpdb->update(
+                $mm_todo_tasks_table,
+                [
+                    'sort_order' => $mm_todo_rebuild_sort_position,
+                ],
+                [
+                    'id'         => (int) $mm_todo_order_check_row->id,
+                    'project_id' => $mm_todo_selected_project_id,
+                ],
+                [
+                    '%d',
+                ],
+                [
+                    '%d',
+                    '%d',
+                ]
+            );
+
+            $mm_todo_rebuild_sort_position += 10;
+        }
+    }
+
     // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
     $mm_todo_selected_tasks = $wpdb->get_results(
         $wpdb->prepare(
@@ -631,6 +772,16 @@ if ($mm_todo_selected_project_id > 0) {
             ?>
             <a href="<?php echo esc_url($mm_todo_add_project_url); ?>" class="mm-todo-project-tab mm-todo-project-tab--add" title="Add project" aria-label="Add project">+</a>
         </div>
+    <?php endif; ?>
+
+    <?php if ($mm_todo_selected_project_id > 0) : ?>
+        <form method="post" id="mm-todo-task-order-form" style="display:none;">
+            <?php wp_nonce_field('mm_todo_save_task_order', 'mm_todo_task_order_nonce'); ?>
+            <input type="hidden" name="mm_todo_project_action" value="save_task_order">
+            <input type="hidden" name="project_id" value="<?php echo (int) $mm_todo_selected_project_id; ?>">
+            <input type="hidden" name="task_order_csv" id="mm-todo-task-order-csv" value="">
+            <div id="mm-todo-task-order-fields"></div>
+        </form>
     <?php endif; ?>
 
     <div class="mm-todo-project-board">
@@ -1185,6 +1336,137 @@ if ($mm_todo_selected_project_id > 0) {
 
         <?php endif; ?>
 </div>
+<script>
+(function($) {
+    $(function() {
+        var $list = $('#mm-todo-sortable-tasks');
+        var $form = $('#mm-todo-task-order-form');
+        var $fields = $('#mm-todo-task-order-fields');
+        var $csv = $('#mm-todo-task-order-csv');
+        var ajaxSaveUrl = <?php echo wp_json_encode(add_query_arg(['page' => 'mm-todo-projects', 'project_id' => (int) $mm_todo_selected_project_id], admin_url('admin.php'))); ?>;
+        var saveTimer = null;
+        var isSavingOrder = false;
+        var pendingSave = false;
+        var originalOrder = '';
+
+        if (!$list.length || !$form.length || !$fields.length || !$csv.length || typeof $.fn.sortable !== 'function') {
+            return;
+        }
+
+        var buildTaskOrderFields = function() {
+            var order = [];
+
+            $fields.empty();
+
+            $list.find('.mm-todo-task-row').each(function() {
+                var taskId = parseInt($(this).attr('data-task-id'), 10);
+
+                if (taskId > 0) {
+                    order.push(taskId);
+
+                    $('<input>', {
+                        type: 'hidden',
+                        name: 'task_order[]',
+                        value: taskId
+                    }).appendTo($fields);
+                }
+            });
+
+            $csv.val(order.join(','));
+
+            return order;
+        };
+
+        var currentOrderString = function() {
+            var order = [];
+
+            $list.find('.mm-todo-task-row').each(function() {
+                var taskId = parseInt($(this).attr('data-task-id'), 10);
+
+                if (taskId > 0) {
+                    order.push(taskId);
+                }
+            });
+
+            return order.join(',');
+        };
+
+        var saveTaskOrder = function() {
+            var order = buildTaskOrderFields();
+            var orderString = order.join(',');
+
+            if (!order.length || orderString === originalOrder) {
+                return;
+            }
+
+            if (isSavingOrder) {
+                pendingSave = true;
+                return;
+            }
+
+            isSavingOrder = true;
+            pendingSave = false;
+            $list.addClass('is-saving-order');
+
+            $.ajax({
+                url: ajaxSaveUrl,
+                type: 'POST',
+                data: $form.serialize() + '&mm_todo_ajax=1',
+                dataType: 'json',
+                cache: false
+            }).done(function(response) {
+                if (response && response.success) {
+                    originalOrder = orderString;
+                    return;
+                }
+
+                pendingSave = true;
+            }).fail(function() {
+                pendingSave = true;
+            }).always(function() {
+                isSavingOrder = false;
+                $list.removeClass('is-saving-order');
+
+                if (pendingSave) {
+                    pendingSave = false;
+                    window.clearTimeout(saveTimer);
+                    saveTimer = window.setTimeout(saveTaskOrder, 600);
+                }
+            });
+        };
+
+        var queueTaskOrderSave = function() {
+            window.clearTimeout(saveTimer);
+            saveTimer = window.setTimeout(saveTaskOrder, 150);
+        };
+
+        originalOrder = currentOrderString();
+
+        $list.sortable({
+            items: '.mm-todo-task-row',
+            handle: '.mm-todo-task-drag-handle',
+            placeholder: 'mm-todo-sort-placeholder',
+            forcePlaceholderSize: true,
+            tolerance: 'pointer',
+            start: function(event, ui) {
+                if (ui && ui.item) {
+                    ui.item.data('mmTodoOriginalOrder', currentOrderString());
+                }
+            },
+            stop: function(event, ui) {
+                var beforeOrder = ui && ui.item ? ui.item.data('mmTodoOriginalOrder') : originalOrder;
+                var afterOrder = currentOrderString();
+
+                if (beforeOrder !== afterOrder) {
+                    queueTaskOrderSave();
+                }
+            },
+            update: queueTaskOrderSave
+        });
+    });
+})(jQuery);
+</script>
+
 <?php
 if (function_exists('mm_todo_render_footer')) {
     mm_todo_render_footer();

@@ -3,7 +3,7 @@
  * Project Melgab Project ToDo Board - Task Detail Admin View
  *
  * @package melgabProjectTodoBoard
- * @version 1.0.6
+ * @version 1.0.8
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -38,7 +38,7 @@ if ( $mm_todo_task_action === 'update_task' ) {
     $mm_todo_task_type_id      = MM_Todo_Helpers::request_int( 'task_type_id', 'post' );
     $mm_todo_date_due          = MM_Todo_Helpers::request_date( 'date_due', 'post' );
     $mm_todo_short_description = MM_Todo_Helpers::request_textarea( 'short_description', 'post' );
-    $mm_todo_long_description  = wp_kses_post( MM_Todo_Helpers::request_text( 'long_description', 'post' ) );
+    $mm_todo_long_description  = wp_kses_post( MM_Todo_Helpers::request_textarea( 'long_description', 'post' ) );
 
     if ( $mm_todo_title === '' ) {
         $mm_todo_error = 'Task title is required.';
@@ -79,7 +79,7 @@ if ( $mm_todo_task_update_action === 'add_update' ) {
 
     $mm_todo_note_type      = MM_Todo_Helpers::request_text( 'note_type', 'post', 'note' );
     $mm_todo_update_title   = MM_Todo_Helpers::request_text( 'title', 'post' );
-    $mm_todo_update_content = wp_kses_post( MM_Todo_Helpers::request_text( 'content', 'post' ) );
+    $mm_todo_update_content = wp_kses_post( MM_Todo_Helpers::request_textarea( 'content', 'post' ) );
 
     if ( $mm_todo_update_content === '' ) {
         $mm_todo_error = 'Update content is required.';
@@ -137,7 +137,7 @@ if ( $mm_todo_task_update_action === 'edit_update' ) {
     check_admin_referer( 'mm_todo_edit_update', 'mm_todo_update_nonce' );
 
     $mm_todo_update_id      = MM_Todo_Helpers::request_int( 'update_id', 'post' );
-    $mm_todo_update_content = wp_kses_post( MM_Todo_Helpers::request_text( 'content', 'post' ) );
+    $mm_todo_update_content = wp_kses_post( MM_Todo_Helpers::request_textarea( 'content', 'post' ) );
     $mm_todo_update_title   = MM_Todo_Helpers::request_text( 'title', 'post' );
     $mm_todo_note_type      = MM_Todo_Helpers::request_text( 'note_type', 'post' );
 

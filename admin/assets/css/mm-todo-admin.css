@@ -306,6 +306,11 @@
     background: #f4f78d;
     color: #1d2327;
 }
+.mm-todo-project-tab:focus,
+.mm-todo-project-tab:active {
+    outline: none;
+    box-shadow: none;
+}
 
 .mm-todo-project-tab.is-active {
     background: #edf36a;

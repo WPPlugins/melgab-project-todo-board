@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Melgab Project ToDo Board
  * Description: A simple to use projects and tasks board to help keep your projects and their individual tasks organised and clearly tracked in one place.
- * Version: 1.0.2
+ * Version: 1.0.3
  * Author: Melgab Media
  * Author URI: https://melgabmedia.com
  * License: GPL2+

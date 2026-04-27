@@ -4,7 +4,7 @@ Tags: todo, project management, task board, productivity, checklist
 Requires at least: 6.2
 Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 1.0.2
+Stable tag: 1.0.3
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -18,7 +18,7 @@ It allows you to organise projects, manage tasks, track progress and capture not
 
 This plugin originally started as a simple replacement for a physical notebook, giving the developer a practical way to capture ideas, tasks and project notes without leaving the WordPress admin area.
 
-Melgab Project ToDo Board is ideal for developers, agencies and site owners
+Melgab Project ToDo Board is ideal for developers, agencies and site owners.
 
 Features include:
 
@@ -27,7 +27,7 @@ Features include:
 * Task types, priorities and statuses
 * Task updates and progress notes
 * Task dependencies between tasks
-* Drag and drop task ordering
+* Drag and drop task ordering (AJAX, no page reload)
 * Starter example project created on first install
 
 Everything runs inside the WordPress admin interface and stores data in its own plugin tables.
@@ -60,18 +60,29 @@ The plugin is designed primarily for individual site administrators managing pro
 
 == Changelog ==
 
+= 1.0.3 =
+* Fixed task drag-and-drop ordering not saving correctly.
+* Replaced page reload ordering with AJAX-based saving.
+* Corrected sort_order handling for legacy tasks.
+* Fixed task description line breaks being stripped on save.
+* Fixed task update (notes) formatting losing line breaks.
+* General stability and usability improvements.
+
 = 1.0.2 =
 * Added shared footer branding link.
 * Improved task update handling and compatibility.
 * Cleared Plugin Check errors and warnings.
 * General tidy-up and stability improvements.
 * Project archive feature added.
-* Add drag-n-drop project ordering. 
+* Added drag-and-drop project ordering.
 
 = 1.0.0 =
 * Initial public release
 
 == Upgrade Notice ==
+
+= 1.0.3 =
+Fixes task ordering and text formatting issues. Recommended update.
 
 = 1.0.2 =
 Maintenance update with branding, Plugin Check fixes and task update improvements.
