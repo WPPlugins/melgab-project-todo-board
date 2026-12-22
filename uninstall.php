@@ -3,7 +3,6 @@
  * Melgab Project ToDo Board - Uninstall
  *
  * @package melgabProjectTodoBoard
- * @version 1.0.5
  */
 
 if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
@@ -29,3 +28,4 @@ foreach ( $mm_todo_tables as $mm_todo_table ) {
 
 delete_option( 'mm_todo_board_version' );
 delete_option( 'project_todo_version' );
+delete_option( 'mm_todo_allow_editors' );

@@ -3,7 +3,6 @@
  * Project Melgab Project ToDo Board - Project list view
  *
  * @package melgabProjectTodoBoard
- * @version 1.0.18
  */
 
 if (!defined('ABSPATH')) {
@@ -247,7 +246,7 @@ if ($mm_todo_project_action === 'add_project') {
 
     $title                 = MM_Todo_Helpers::request_text('title', 'post');
     $mm_todo_project_code  = strtoupper(MM_Todo_Helpers::request_text('project_code', 'post'));
-    $mm_todo_description   = wp_kses_post(MM_Todo_Helpers::request_text('description', 'post'));
+    $mm_todo_description   = wp_kses_post(MM_Todo_Helpers::request_textarea('description', 'post'));
     $status                = MM_Todo_Helpers::request_text('status', 'post', 'active');
     $mm_todo_date_deadline = MM_Todo_Helpers::request_date('date_deadline', 'post');
     $mm_todo_sort_order    = MM_Todo_Helpers::request_int('sort_order', 'post');
@@ -294,7 +293,7 @@ if ($mm_todo_project_action === 'update_project') {
     $mm_todo_project_id    = MM_Todo_Helpers::request_int('project_id', 'post');
     $title                 = MM_Todo_Helpers::request_text('title', 'post');
     $mm_todo_project_code  = strtoupper(MM_Todo_Helpers::request_text('project_code', 'post'));
-    $mm_todo_description   = wp_kses_post(MM_Todo_Helpers::request_text('description', 'post'));
+    $mm_todo_description   = wp_kses_post(MM_Todo_Helpers::request_textarea('description', 'post'));
     $status                = MM_Todo_Helpers::request_text('status', 'post', 'active');
     $mm_todo_date_deadline = MM_Todo_Helpers::request_date('date_deadline', 'post');
     $mm_todo_sort_order    = MM_Todo_Helpers::request_int('sort_order', 'post');
@@ -372,10 +371,12 @@ if ($mm_todo_project_action === 'archive_project') {
 if ($mm_todo_project_action === 'delete_project') {
     check_admin_referer('mm_todo_delete_project', 'mm_todo_project_nonce');
 
-    $mm_todo_project_id              = MM_Todo_Helpers::request_int('project_id', 'post');
-    $mm_todo_projects_table          = MM_Todo_Schema::get_table('projects');
-    $mm_todo_task_updates_table      = MM_Todo_Schema::get_table('task_updates');
-    $mm_todo_task_dependencies_table = MM_Todo_Schema::get_table('task_dependencies');
+    if (!MM_Todo_Capabilities::current_user_can_manage()) {
+        wp_die(esc_html__('Only administrators can delete a project.', 'melgab-project-todo-board'), '', ['response' => 403]);
+    }
+
+    $mm_todo_project_id     = MM_Todo_Helpers::request_int('project_id', 'post');
+    $mm_todo_projects_table = MM_Todo_Schema::get_table('projects');
 
     if ($mm_todo_project_id <= 0) {
         $error = 'Invalid project selected.';
@@ -389,43 +390,9 @@ if ($mm_todo_project_action === 'delete_project') {
             )
         );
 
-        if (!empty($mm_todo_project_task_ids)) {
-            foreach ($mm_todo_project_task_ids as $mm_todo_related_task_id) {
-                $mm_todo_related_task_id = absint($mm_todo_related_task_id);
-
-                if ($mm_todo_related_task_id <= 0) {
-                    continue;
-                }
-
-                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-                $wpdb->delete(
-                    $mm_todo_task_updates_table,
-                    ['task_id' => $mm_todo_related_task_id],
-                    ['%d']
-                );
-
-                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-                $wpdb->delete(
-                    $mm_todo_task_dependencies_table,
-                    ['task_id' => $mm_todo_related_task_id],
-                    ['%d']
-                );
-
-                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-                $wpdb->delete(
-                    $mm_todo_task_dependencies_table,
-                    ['depends_on_task_id' => $mm_todo_related_task_id],
-                    ['%d']
-                );
-            }
+        foreach ($mm_todo_project_task_ids as $mm_todo_related_task_id) {
+            MM_Todo_Tasks::delete($mm_todo_related_task_id);
         }
-
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-        $wpdb->delete(
-            $mm_todo_tasks_table,
-            ['project_id' => $mm_todo_project_id],
-            ['%d']
-        );
 
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
         $wpdb->delete(
@@ -552,6 +519,8 @@ if (MM_Todo_Helpers::request_int('added', 'get') === 1) {
     $mm_todo_message = 'Project archived.';
 } elseif (MM_Todo_Helpers::request_int('project_deleted', 'get') === 1) {
     $mm_todo_message = 'Project deleted.';
+} elseif (MM_Todo_Helpers::request_int('task_deleted', 'get') === 1) {
+    $mm_todo_message = 'Task deleted.';
 } elseif (MM_Todo_Helpers::request_int('task_order_saved', 'get') === 1) {
     $mm_todo_message = 'Task order saved.';
 }
@@ -1309,7 +1278,7 @@ if ($mm_todo_selected_project_id > 0) {
 
                             <div class="mm-todo-project-danger-zone" style="margin-top:18px;padding-top:18px;border-top:1px solid #e5e7eb;">
                                 <h3 style="margin:0 0 10px;">Danger zone</h3>
-                                <p style="margin:0 0 12px;color:#6b7280;">Archive this project to hide it from normal work, or permanently delete it and all related tasks, updates and dependencies.</p>
+                                <p style="margin:0 0 12px;color:#6b7280;"><?php echo MM_Todo_Capabilities::current_user_can_manage() ? 'Archive this project to hide it from normal work, or permanently delete it and all related tasks, updates and dependencies.' : 'Archive this project to hide it from normal work. Only an administrator can delete it.'; ?></p>
 
                                 <div class="mm-todo-project-settings-actions">
                                     <?php if ($mm_todo_selected_project->status !== 'archived') : ?>
@@ -1321,12 +1290,14 @@ if ($mm_todo_selected_project_id > 0) {
                                         </form>
                                     <?php endif; ?>
 
+                                    <?php if (MM_Todo_Capabilities::current_user_can_manage()) : ?>
                                     <form method="post" style="display:inline-block;">
                                         <?php wp_nonce_field('mm_todo_delete_project', 'mm_todo_project_nonce'); ?>
                                         <input type="hidden" name="mm_todo_project_action" value="delete_project">
                                         <input type="hidden" name="project_id" value="<?php echo (int) $mm_todo_selected_project->id; ?>">
                                         <button type="submit" class="button button-link-delete" onclick="return confirm('Delete this project and all related tasks, updates and dependencies? This cannot be undone.');">Delete Project</button>
                                     </form>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         </div>

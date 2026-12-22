@@ -3,7 +3,6 @@
  * project_todo - Install / Upgrade
  *
  * @package melgabProjectTodoBoard
- * @version 1.1.4
  */
 
 if (!defined('ABSPATH')) {
@@ -14,6 +13,26 @@ if (!class_exists('MM_Todo_Install')) {
 
     class MM_Todo_Install
     {
+
+        public static function init()
+        {
+            add_action('admin_init', [__CLASS__, 'maybe_upgrade']);
+        }
+
+        /**
+         * Bring the tables up to date after a plugin update.
+         *
+         * Updating a plugin does not run its activation hook, so this compares versions instead.
+         */
+        public static function maybe_upgrade()
+        {
+            if (get_option('mm_todo_board_version') === MM_TODO_CORE_VERSION) {
+                return;
+            }
+
+            self::create_tables();
+            self::set_version();
+        }
 
         public static function activate()
         {

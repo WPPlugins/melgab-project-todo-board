@@ -3,7 +3,6 @@
  * Project Melgab Project ToDo Board - Projects control
  *
  * @package melgabProjectTodoBoard
- * @version 1.0.2
  */
 
 if (!defined('ABSPATH')) {

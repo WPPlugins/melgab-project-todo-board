@@ -3,7 +3,6 @@
  * Project Melgab Project ToDo Board - task types
  *
  * @package melgabProjectTodoBoard
- * @version 1.0.3
  */
 
 if ( ! defined( 'ABSPATH' ) ) {

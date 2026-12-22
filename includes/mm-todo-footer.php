@@ -3,7 +3,6 @@
  * Melgab ToDo footer helper
  *
  * @package MelgabToDo
- * @version 1.0.0
  */
 
 if (!defined('ABSPATH')) {

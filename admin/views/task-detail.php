@@ -3,7 +3,6 @@
  * Project Melgab Project ToDo Board - Task Detail Admin View
  *
  * @package melgabProjectTodoBoard
- * @version 1.0.8
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -72,6 +71,24 @@ if ( $mm_todo_task_action === 'update_task' ) {
         wp_safe_redirect( $mm_todo_redirect_url );
         exit;
     }
+}
+
+if ( $mm_todo_task_action === 'delete_task' ) {
+    check_admin_referer( 'mm_todo_delete_task', 'mm_todo_task_nonce' );
+
+    MM_Todo_Tasks::delete( $mm_todo_task_id );
+
+    wp_safe_redirect(
+        add_query_arg(
+            [
+                'page'         => 'mm-todo-projects',
+                'project_id'   => (int) $mm_todo_task->project_id,
+                'task_deleted' => 1,
+            ],
+            admin_url( 'admin.php' )
+        )
+    );
+    exit;
 }
 
 if ( $mm_todo_task_update_action === 'add_update' ) {
@@ -357,6 +374,12 @@ $mm_todo_status_class = 'status-' . sanitize_html_class( (string) $mm_todo_task-
                         <a href="<?php echo esc_url( $mm_todo_project_board_url ); ?>" class="button">Back to Project</a>
                     </div>
                 </form>
+
+                <form method="post" class="mm-todo-delete-task-form">
+                    <?php wp_nonce_field( 'mm_todo_delete_task', 'mm_todo_task_nonce' ); ?>
+                    <input type="hidden" name="mm_todo_task_action" value="delete_task">
+                    <button type="submit" class="button-link-delete" onclick="return confirm('Delete this task and its updates? This cannot be undone.');">Delete task</button>
+                </form>
             </div>
         </div>
 
@@ -487,6 +510,7 @@ $mm_todo_status_class = 'status-' . sanitize_html_class( (string) $mm_todo_task-
                                     <input type="hidden" name="mm_todo_task_update_action" value="edit_update">
                                     <input type="hidden" name="update_id" value="<?php echo (int) $mm_todo_update->id; ?>">
 
+                                    <input type="hidden" name="note_type" value="<?php echo esc_attr( $mm_todo_update->note_type ); ?>">
                                     <input type="text" name="title" value="<?php echo esc_attr( $mm_todo_update->title ); ?>" placeholder="Title" style="width:100%;margin-bottom:5px;">
                                     <textarea name="content" rows="4" style="width:100%;"><?php echo esc_textarea( $mm_todo_update->content ); ?></textarea>
 

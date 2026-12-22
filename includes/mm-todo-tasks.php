@@ -3,7 +3,6 @@
  * Project Melgab Project ToDo Board - Tasks
  *
  * @package melgabProjectTodoBoard
- * @version 1.0.6
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -259,7 +258,7 @@ if ( ! class_exists( 'MM_Todo_Tasks' ) ) {
 					'status'                 => MM_Todo_Helpers::array_get( $data, 'status', 'open' ),
 					'priority'               => MM_Todo_Helpers::array_get( $data, 'priority', 'normal' ),
 					'area_code'              => MM_Todo_Helpers::array_get( $data, 'area_code', 'A' ),
-					'date_due'               => MM_Todo_Helpers::array_get( $data, 'date_due' ),
+					'date_due'               => MM_Todo_Helpers::array_get( $data, 'date_due' ) ?: null,
 					'is_pinned'              => $mm_todo_is_pinned,
 					'assigned_to_wp_user_id' => MM_Todo_Helpers::array_get( $data, 'assigned_to' ),
 					'owner_wp_user_id'       => get_current_user_id(),
@@ -297,7 +296,7 @@ if ( ! class_exists( 'MM_Todo_Tasks' ) ) {
 					'status'            => MM_Todo_Helpers::array_get( $data, 'status', $mm_todo_existing_task->status ),
 					'priority'          => MM_Todo_Helpers::array_get( $data, 'priority', $mm_todo_existing_task->priority ),
 					'area_code'         => MM_Todo_Helpers::array_get( $data, 'area_code', $mm_todo_existing_task->area_code ),
-					'date_due'          => MM_Todo_Helpers::array_get( $data, 'date_due', $mm_todo_existing_task->date_due ),
+					'date_due'          => MM_Todo_Helpers::array_get( $data, 'date_due', $mm_todo_existing_task->date_due ) ?: null,
 					'is_pinned'         => $mm_todo_is_pinned,
 					'updated_at'        => MM_Todo_Helpers::now(),
 					'last_activity_at'  => MM_Todo_Helpers::now(),
@@ -331,22 +330,31 @@ if ( ! class_exists( 'MM_Todo_Tasks' ) ) {
 			return self::update_status( $task_id, 'open' );
 		}
 
-		public static function update_sort_order( $task_id, $sort_order ) {
+		/**
+		 * Permanently delete a task with its updates and any blocker links to or from it.
+		 *
+		 * @param int $task_id Task ID.
+		 * @return bool
+		 */
+		public static function delete( $task_id ) {
 			global $wpdb;
 
-			$mm_todo_table = MM_Todo_Schema::get_table( 'tasks' );
+			$task_id = absint( $task_id );
 
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-			return $wpdb->update(
-				$mm_todo_table,
-				[
-					'sort_order' => (int) $sort_order,
-					'updated_at' => MM_Todo_Helpers::now(),
-				],
-				[ 'id' => (int) $task_id ],
-				[ '%d', '%s' ],
-				[ '%d' ]
-			);
+			if ( $task_id <= 0 ) {
+				return false;
+			}
+
+			$mm_todo_dependencies_table = MM_Todo_Schema::get_table( 'dependencies' );
+
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->delete( MM_Todo_Schema::get_table( 'task_updates' ), [ 'task_id' => $task_id ], [ '%d' ] );
+			$wpdb->delete( $mm_todo_dependencies_table, [ 'task_id' => $task_id ], [ '%d' ] );
+			$wpdb->delete( $mm_todo_dependencies_table, [ 'depends_on_task_id' => $task_id ], [ '%d' ] );
+			$mm_todo_deleted = $wpdb->delete( MM_Todo_Schema::get_table( 'tasks' ), [ 'id' => $task_id ], [ '%d' ] );
+			// phpcs:enable
+
+			return (bool) $mm_todo_deleted;
 		}
 	}
 }

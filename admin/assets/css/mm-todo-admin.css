@@ -1,6 +1,5 @@
 /**
  * Project Melgab Project ToDo Board - Admin Styles
- * @version 1.1.4
  */
 
 .mm-todo-dashboard-wrap {
@@ -2529,4 +2528,56 @@
     min-height: 36px;
     padding: 0 14px;
     border-radius: 10px;
+}
+
+/* Task list */
+.mm-todo-task-list-card {
+    margin: 20px 0 24px;
+    padding: 24px;
+    background: #fff;
+    border: 1px solid #d9dee7;
+    border-radius: 18px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+}
+
+.mm-todo-task-list-head,
+.mm-todo-task-filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.mm-todo-task-list-head {
+    justify-content: space-between;
+}
+
+.mm-todo-task-list-head h1 {
+    margin: 0;
+    padding: 0;
+}
+
+.mm-todo-table-scroll {
+    overflow-x: auto;
+}
+
+.mm-todo-row-form {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: 8px;
+}
+
+.mm-todo-delete-task-form {
+    margin-top: 16px;
+}
+
+.mm-todo-tasks-wrap .button-link-delete,
+.mm-todo-task-detail-wrap .mm-todo-delete-task-form .button-link-delete {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    text-decoration: underline;
 }

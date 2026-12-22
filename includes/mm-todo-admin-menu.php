@@ -3,7 +3,6 @@
  * Project Melgab Project ToDo Board - Menu
  *
  * @package melgabProjectTodoBoard
- * @version 1.0.16
  */
 
 if (!defined('ABSPATH')) {
@@ -14,12 +13,18 @@ if (!class_exists('MM_Todo_Admin_Menu')) {
 
     class MM_Todo_Admin_Menu
     {
+        /**
+         * Page content prepared before WordPress starts sending the admin page.
+         *
+         * @var string|null
+         */
+        protected static $prepared_view = null;
+
         public static function init()
         {
             add_action('admin_menu', [__CLASS__, 'register_menu']);
             add_action('admin_enqueue_scripts', [__CLASS__, 'enqueue_assets']);
             add_action('admin_init', [__CLASS__, 'handle_export_request']);
-            add_action('wp_ajax_mm_todo_sort_tasks', [__CLASS__, 'handle_sort_tasks']);
             add_action('wp_ajax_mm_todo_sort_projects', [__CLASS__, 'handle_sort_projects']);
             add_filter('parent_file', [__CLASS__, 'highlight_menu_parent']);
             add_filter('submenu_file', [__CLASS__, 'highlight_submenu']);
@@ -31,7 +36,7 @@ if (!class_exists('MM_Todo_Admin_Menu')) {
                 return;
             }
 
-            add_menu_page(
+            $dashboard_hook = add_menu_page(
                 'My ToDo List',
                 'My ToDo List',
                 MM_Todo_Capabilities::capability(),
@@ -41,7 +46,7 @@ if (!class_exists('MM_Todo_Admin_Menu')) {
                 33
             );
 
-            add_submenu_page(
+            $add_project_hook = add_submenu_page(
                 'mm-todo-dashboard',
                 'Add Project',
                 'Add Project',
@@ -50,41 +55,102 @@ if (!class_exists('MM_Todo_Admin_Menu')) {
                 [__CLASS__, 'render_dashboard']
             );
 
-            add_submenu_page(
+            $projects_hook = add_submenu_page(
                 'mm-todo-dashboard',
                 'Projects',
                 'Projects',
                 MM_Todo_Capabilities::capability(),
                 'mm-todo-projects',
-                [__CLASS__, 'render_projects']
+                [__CLASS__, 'render_view']
             );
 
-            add_submenu_page(
+            $tasks_hook = add_submenu_page(
                 'mm-todo-dashboard',
                 'Tasks',
                 'Tasks',
                 MM_Todo_Capabilities::capability(),
                 'mm-todo-tasks',
-                [__CLASS__, 'render_tasks']
+                [__CLASS__, 'render_view']
             );
 
-            add_submenu_page(
+            $task_types_hook = add_submenu_page(
                 'mm-todo-dashboard',
                 'Task Types',
                 'Task Types',
                 MM_Todo_Capabilities::capability(),
                 'mm-todo-task-types',
-                [__CLASS__, 'render_task_types']
+                [__CLASS__, 'render_view']
             );
 
-            add_submenu_page(
-                null,
+            $task_detail_hook = add_submenu_page(
+                '',
                 'Task Detail',
                 'Task Detail',
                 MM_Todo_Capabilities::capability(),
                 'mm-todo-task-detail',
-                [__CLASS__, 'render_task_detail']
+                [__CLASS__, 'render_view']
             );
+
+            add_submenu_page(
+                'mm-todo-dashboard',
+                'Settings',
+                'Settings',
+                'manage_options',
+                'mm-todo-settings',
+                ['MM_Todo_Settings', 'render']
+            );
+
+            // Forms redirect or answer with JSON, so they have to run before any page output.
+            add_action('load-' . $dashboard_hook, [__CLASS__, 'handle_dashboard_actions']);
+            add_action('load-' . $add_project_hook, [__CLASS__, 'handle_dashboard_actions']);
+
+            $views = [
+                $projects_hook    => 'projects-list.php',
+                $tasks_hook       => 'tasks-list.php',
+                $task_types_hook  => 'task-types-list.php',
+                $task_detail_hook => 'task-detail.php',
+            ];
+
+            foreach ($views as $hook => $view) {
+                add_action(
+                    'load-' . $hook,
+                    static function () use ($view) {
+                        global $title;
+
+                        // WordPress has no title for a page that is not in the menu.
+                        if ($title === null) {
+                            // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+                            $title = 'Task Detail';
+                        }
+
+                        self::prepare_view($view);
+                    }
+                );
+            }
+        }
+
+        /**
+         * Run a view early and keep its HTML until WordPress is ready to print it.
+         *
+         * @param string $view View file name.
+         * @return void
+         */
+        protected static function prepare_view($view)
+        {
+            ob_start();
+            include MM_TODO_CORE_DIR . 'admin/views/' . $view;
+            self::$prepared_view = ob_get_clean();
+        }
+
+        /**
+         * Print the prepared page.
+         *
+         * @return void
+         */
+        public static function render_view()
+        {
+            // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each view escapes its own output.
+            echo (string) self::$prepared_view;
         }
 
         public static function highlight_menu_parent($parent_file)
@@ -114,8 +180,6 @@ if (!class_exists('MM_Todo_Admin_Menu')) {
             if (!current_user_can(MM_Todo_Capabilities::capability())) {
                 wp_die(esc_html__('You do not have permission to access this page.', 'melgab-project-todo-board'));
             }
-
-            self::handle_dashboard_actions();
 
             global $wpdb;
 
@@ -383,7 +447,7 @@ if (!class_exists('MM_Todo_Admin_Menu')) {
             <?php
         }
 
-        protected static function handle_dashboard_actions()
+        public static function handle_dashboard_actions()
         {
             $request_method = isset($_SERVER['REQUEST_METHOD']) ? sanitize_text_field(wp_unslash($_SERVER['REQUEST_METHOD'])) : '';
 
@@ -790,54 +854,6 @@ if (!class_exists('MM_Todo_Admin_Menu')) {
             return 'melgab-project-todo-board-' . $slug . '-' . gmdate('Y-m-d-His') . '.csv';
         }
 
-        public static function render_projects()
-        {
-            $view = MM_TODO_CORE_DIR . 'admin/views/projects-list.php';
-
-            if (file_exists($view)) {
-                include $view;
-                return;
-            }
-
-            echo '<div class="wrap"><h1>Projects</h1><p>Projects view not found.</p></div>';
-        }
-
-        public static function render_tasks()
-        {
-            $view = MM_TODO_CORE_DIR . 'admin/views/tasks-list.php';
-
-            if (file_exists($view)) {
-                include $view;
-                return;
-            }
-
-            echo '<div class="wrap"><h1>Tasks</h1><p>Tasks view not found.</p></div>';
-        }
-
-        public static function render_task_types()
-        {
-            $view = MM_TODO_CORE_DIR . 'admin/views/task-types-list.php';
-
-            if (file_exists($view)) {
-                include $view;
-                return;
-            }
-
-            echo '<div class="wrap"><h1>Task Types</h1><p>Task types view not found.</p></div>';
-        }
-
-        public static function render_task_detail()
-        {
-            $view = MM_TODO_CORE_DIR . 'admin/views/task-detail.php';
-
-            if (file_exists($view)) {
-                include $view;
-                return;
-            }
-
-            echo '<div class="wrap"><h1>Task Detail</h1><p>Task detail view not found.</p></div>';
-        }
-
         public static function enqueue_assets($hook)
         {
             if (strpos($hook, 'mm-todo-') === false) {
@@ -864,7 +880,6 @@ if (!class_exists('MM_Todo_Admin_Menu')) {
                 'mmTodoAdmin',
                 [
                     'ajaxUrl'     => admin_url('admin-ajax.php'),
-                    'sortNonce'   => wp_create_nonce('mm_todo_sort_tasks'),
                     'currentPage' => MM_Todo_Helpers::request_key('page', 'get'),
                 ]
             );
@@ -877,32 +892,6 @@ if (!class_exists('MM_Todo_Admin_Menu')) {
             if (strpos($hook, 'mm-todo-task-types') !== false) {
                 wp_enqueue_script('mm-todo-admin');
             }
-        }
-
-        public static function handle_sort_tasks()
-        {
-            if (!current_user_can(MM_Todo_Capabilities::capability())) {
-                wp_die(esc_html__('Permission denied.', 'melgab-project-todo-board'));
-            }
-
-            check_ajax_referer('mm_todo_sort_tasks', 'nonce');
-
-            $order = MM_Todo_Helpers::request_post_array('order');
-
-            if (empty($order)) {
-                wp_die();
-            }
-
-            foreach ($order as $row) {
-                $task_id = isset($row['id']) ? (int) $row['id'] : 0;
-                $sort    = isset($row['sort']) ? (int) $row['sort'] : 0;
-
-                if ($task_id > 0) {
-                    MM_Todo_Tasks::update_sort_order($task_id, $sort);
-                }
-            }
-
-            wp_die();
         }
 
         public static function handle_sort_projects()

@@ -3,7 +3,6 @@
  * Project Melgab Project ToDo Board - Tasks list View
  *
  * @package melgabProjectTodoBoard
- * @version 1.0.2
  */
 
 if (!defined('ABSPATH')) {
@@ -132,6 +131,28 @@ if ($mm_todo_task_action === 'quick_status') {
     }
 }
 
+if ($mm_todo_task_action === 'delete_task') {
+    check_admin_referer('mm_todo_delete_task', 'mm_todo_task_nonce');
+
+    MM_Todo_Tasks::delete(MM_Todo_Helpers::request_int('task_id', 'post'));
+
+    $mm_todo_redirect_args = [
+        'page'    => 'mm-todo-tasks',
+        'deleted' => 1,
+    ];
+
+    if ($mm_todo_selected_project_id > 0) {
+        $mm_todo_redirect_args['project_id'] = $mm_todo_selected_project_id;
+    }
+
+    if ($mm_todo_show_archived === 1) {
+        $mm_todo_redirect_args['show_archived'] = 1;
+    }
+
+    wp_safe_redirect(add_query_arg($mm_todo_redirect_args, admin_url('admin.php')));
+    exit;
+}
+
 if ($mm_todo_task_action === 'restore_task') {
     check_admin_referer('mm_todo_restore_task_list', 'mm_todo_restore_task_list_nonce');
 
@@ -166,10 +187,19 @@ if (MM_Todo_Helpers::request_int('added', 'get') === 1) {
     $mm_todo_message = 'Task status updated.';
 } elseif (MM_Todo_Helpers::request_int('restored', 'get') === 1) {
     $mm_todo_message = 'Task restored.';
+} elseif (MM_Todo_Helpers::request_int('deleted', 'get') === 1) {
+    $mm_todo_message = 'Task deleted.';
 }
 
-$mm_todo_selected_project_id = MM_Todo_Helpers::request_int('project_id', 'get');
-$mm_todo_show_archived       = MM_Todo_Helpers::request_int('show_archived', 'get');
+$mm_todo_project_titles = [];
+foreach ($mm_todo_projects as $mm_todo_project) {
+    $mm_todo_project_titles[(int) $mm_todo_project->id] = $mm_todo_project->title;
+}
+
+$mm_todo_tasks = MM_Todo_Tasks::get_all(
+    $mm_todo_selected_project_id > 0 ? $mm_todo_selected_project_id : null,
+    ['only_archived' => $mm_todo_show_archived === 1]
+);
 ?>
 
 <div class="wrap mm-todo-tasks-wrap">
@@ -182,7 +212,104 @@ $mm_todo_show_archived       = MM_Todo_Helpers::request_int('show_archived', 'ge
         <div class="notice notice-error"><p><?php echo esc_html($mm_todo_error); ?></p></div>
     <?php endif; ?>
 
-    <div class="mm-todo-task-add-card">
+    <div class="mm-todo-task-list-card">
+        <div class="mm-todo-task-list-head">
+            <h1><?php echo $mm_todo_show_archived === 1 ? 'Archived Tasks' : 'Tasks'; ?></h1>
+            <a href="#mm-todo-add-task" class="button button-primary">Add Task</a>
+        </div>
+
+        <form method="get" class="mm-todo-task-filter">
+            <input type="hidden" name="page" value="mm-todo-tasks">
+            <label for="mm-todo-filter-project">Project</label>
+            <select name="project_id" id="mm-todo-filter-project">
+                <option value="0">All projects</option>
+                <?php foreach ($mm_todo_projects as $mm_todo_project) : ?>
+                    <option value="<?php echo (int) $mm_todo_project->id; ?>" <?php selected($mm_todo_selected_project_id, (int) $mm_todo_project->id); ?>>
+                        <?php echo esc_html($mm_todo_project->title); ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+            <label>
+                <input type="checkbox" name="show_archived" value="1" <?php checked($mm_todo_show_archived, 1); ?>>
+                Show archived
+            </label>
+            <button type="submit" class="button">Filter</button>
+        </form>
+
+        <?php if (empty($mm_todo_tasks)) : ?>
+            <p class="mm-todo-empty-state">No tasks to show.</p>
+        <?php else : ?>
+            <div class="mm-todo-table-scroll">
+                <table class="widefat striped mm-todo-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Task</th>
+                            <th scope="col">Project</th>
+                            <th scope="col">Priority</th>
+                            <th scope="col">Deadline</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($mm_todo_tasks as $mm_todo_task) : ?>
+                            <?php
+                            $mm_todo_task_url = add_query_arg(
+                                [
+                                    'page'    => 'mm-todo-task-detail',
+                                    'task_id' => (int) $mm_todo_task->id,
+                                ],
+                                admin_url('admin.php')
+                            );
+                            $mm_todo_has_due_date = !empty($mm_todo_task->date_due) && $mm_todo_task->date_due !== '0000-00-00';
+                            ?>
+                            <tr>
+                                <td><a href="<?php echo esc_url($mm_todo_task_url); ?>"><strong><?php echo esc_html($mm_todo_task->title); ?></strong></a></td>
+                                <td><?php echo esc_html(isset($mm_todo_project_titles[(int) $mm_todo_task->project_id]) ? $mm_todo_project_titles[(int) $mm_todo_task->project_id] : '—'); ?></td>
+                                <td><span class="mm-todo-chip mm-todo-chip--priority-<?php echo esc_attr($mm_todo_task->priority); ?>"><?php echo esc_html(MM_Todo_Formatters::priority($mm_todo_task->priority)); ?></span></td>
+                                <td><?php echo $mm_todo_has_due_date ? esc_html(MM_Todo_Formatters::date($mm_todo_task->date_due)) : '—'; ?></td>
+                                <td>
+                                    <?php if ($mm_todo_task->status === 'archived') : ?>
+                                        Archived
+                                    <?php else : ?>
+                                        <form method="post" class="mm-todo-row-form">
+                                            <?php wp_nonce_field('mm_todo_quick_status', 'mm_todo_quick_status_nonce'); ?>
+                                            <input type="hidden" name="mm_todo_task_action" value="quick_status">
+                                            <input type="hidden" name="task_id" value="<?php echo (int) $mm_todo_task->id; ?>">
+                                            <select name="new_status" aria-label="<?php echo esc_attr('Status for ' . $mm_todo_task->title); ?>">
+                                                <?php foreach (array_merge($mm_todo_task_statuses, ['archived']) as $mm_todo_status_option) : ?>
+                                                    <option value="<?php echo esc_attr($mm_todo_status_option); ?>" <?php selected($mm_todo_task->status, $mm_todo_status_option); ?>><?php echo esc_html(MM_Todo_Formatters::status($mm_todo_status_option)); ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                            <button type="submit" class="button">Update</button>
+                                        </form>
+                                    <?php endif; ?>
+                                </td>
+                                <td>
+                                    <?php if ($mm_todo_task->status === 'archived') : ?>
+                                        <form method="post" class="mm-todo-row-form">
+                                            <?php wp_nonce_field('mm_todo_restore_task_list', 'mm_todo_restore_task_list_nonce'); ?>
+                                            <input type="hidden" name="mm_todo_task_action" value="restore_task">
+                                            <input type="hidden" name="task_id" value="<?php echo (int) $mm_todo_task->id; ?>">
+                                            <button type="submit" class="button">Restore</button>
+                                        </form>
+                                    <?php endif; ?>
+                                    <form method="post" class="mm-todo-row-form">
+                                        <?php wp_nonce_field('mm_todo_delete_task', 'mm_todo_task_nonce'); ?>
+                                        <input type="hidden" name="mm_todo_task_action" value="delete_task">
+                                        <input type="hidden" name="task_id" value="<?php echo (int) $mm_todo_task->id; ?>">
+                                        <button type="submit" class="button-link-delete" onclick="return confirm('Delete this task and its updates? This cannot be undone.');">Delete</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </div>
+
+    <div class="mm-todo-task-add-card" id="mm-todo-add-task">
         <div class="mm-todo-task-add-header">
             <h2 class="mm-todo-page-subtitle">Add Task</h2>
             <p class="mm-todo-page-intro">A fuller task entry screen for when the quick add on the project board is not enough.</p>
